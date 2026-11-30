@@ -22,7 +22,7 @@ if (!SUPABASE_URL || !SUPABASE_KEY) {
 }
 
 async function fetchChiens() {
-  const url = `${SUPABASE_URL}/rest/v1/chien?actif=eq.true&not.recette=is.null&select=*`;
+  const url = `${SUPABASE_URL}/rest/v1/chien?actif=eq.true&recette=not.is.null&select=*`;
   const res = await fetch(url, {
     headers: {
       apikey: SUPABASE_KEY,

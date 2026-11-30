@@ -5,6 +5,9 @@
 
 const { getSaison, buildEmailMenuHtml } = require('./_lib/menuGen');
 const { genererMenuFoyer }             = require('./_lib/genererMenuChien');
+const { buildChienPatch }              = require('./_lib/chatPatch');
+
+const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'colinemngl@gmail.com';
 const {
   MSG_LIMIT_PREMIERS_JOURS,
   MSG_LIMIT_KYNO,
@@ -140,7 +143,7 @@ RÈGLES DE MISE À JOUR DU PROFIL :
 - Quand le propriétaire confirme ("oui", "exactement", "c'est ça", etc.), remplis "updates" avec les valeurs confirmées
 
 CHAMPS VERROUILLÉS — REFUS POLI :
-- Si le propriétaire demande à modifier race, sexe, age, prenom_chien ou email, réponds : "Ces informations ne peuvent être modifiées que par notre support technique à colinemngl@gmail.com."
+- Si le propriétaire demande à modifier race, sexe, age, prenom_chien ou email, réponds : "Ces informations ne peuvent être modifiées que par notre support technique à ${CONTACT_EMAIL}."
 - Ne mets JAMAIS ces champs dans "updates"
 
 RÈGLES SUR generer_menu :
@@ -202,40 +205,21 @@ FORMAT DU TEXTE dans le champ "reply" : pas d'emoji, pas de tiret cadratin, pas 
 
     // ── Mises à jour du profil chien ────────────────────────────────────────
     const patchedUpdates = {};
+    let saveFailed = false;
+    let saveFailedFields = [];
     if (authedEmail && Object.keys(updates).length > 0) {
-      const patch = { ...updates };
-
-      if (Array.isArray(updates.allergies) && updates.allergies.length > 0) {
-        patch.allergies = [...new Set([...allergies, ...updates.allergies])];
+      const { chienPatch, ignoredFields } = buildChienPatch(updates, profile, today);
+      if (ignoredFields.length) {
+        console.warn(`[chat] Champs ignorés (non whitelist) : ${ignoredFields.join(', ')}`);
       }
-
-      // poids_historique → calculé côté serveur et routé vers chien
-      if (updates.poids != null) {
-        const existingPoids = Array.isArray(profile.poids_historique) ? profile.poids_historique : [];
-        const today = new Date().toISOString().split('T')[0];
-        const without = existingPoids.filter(e => e.label !== today);
-        patch.poids_historique = [...without, { label: today, poids: updates.poids }].slice(-6);
-      }
-
-      // Champs chien → table chien
-      const CHIEN_FIELDS = new Set(['poids', 'poids_historique', 'allergies', 'sensibilites', 'objectifs',
-        'activite', 'comportement', 'race', 'age', 'sexe', 'maladies', 'traitements',
-        'reactions_allergiques', 'reaction_statut', 'mode_alimentaire', 'alimentation_actuelle',
-        'observations', 'proteine_principale', 'apports', 'batch_special', 'digestion']);
-      const chienPatch = {};
-      const userPatch = {};
-      Object.entries(patch).forEach(([k, v]) => {
-        if (CHIEN_FIELDS.has(k)) chienPatch[k] = v;
-        else userPatch[k] = v;
-      });
-
       if (Object.keys(chienPatch).length > 0) {
         const ok = await patchChien(chienId, chienPatch);
-        if (ok) Object.assign(patchedUpdates, chienPatch);
-      }
-      if (Object.keys(userPatch).length > 0) {
-        const ok = await patchSupabase(authedEmail, userPatch);
-        if (ok) Object.assign(patchedUpdates, userPatch);
+        if (ok) {
+          Object.assign(patchedUpdates, chienPatch);
+        } else {
+          saveFailed = true;
+          saveFailedFields = Object.keys(chienPatch);
+        }
       }
       Object.assign(profile, patchedUpdates);
     }
@@ -276,7 +260,10 @@ FORMAT DU TEXTE dans le champ "reply" : pas d'emoji, pas de tiret cadratin, pas 
     // ── Incrémenter le compteur de messages du jour ─────────────────────────
     await patchChien(chienId, { msg_count: msgCount + 1, msg_count_date: today });
 
-    return res.status(200).json({ success: true, reply, menuGenere, updatedFields, patchedUpdates });
+    return res.status(200).json({
+      success: true, reply, menuGenere, updatedFields, patchedUpdates,
+      ...(saveFailed ? { saveFailed: true, saveFailedFields } : {}),
+    });
 
   } catch (error) {
     console.error('Erreur chat.js:', error);
@@ -473,7 +460,7 @@ async function sendEmailMenu(email, prenom, htmlContent) {
       'api-key': process.env.BREVO_API_KEY
     },
     body: JSON.stringify({
-      sender: { name: 'Kyno', email: 'colinemngl@gmail.com' },
+      sender: { name: 'Kyno', email: CONTACT_EMAIL },
       to: [{ email, name: prenom }],
       subject: `Le nouveau menu de ${prenom} est prêt ✦`,
       htmlContent

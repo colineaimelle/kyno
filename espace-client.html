@@ -490,6 +490,7 @@ h2{font-family:var(--font-titre);font-weight:400;font-synthesis:none;font-size:c
 .chat-unread::before{content:'';position:absolute;inset:-2px;border-radius:50%;background:#B8301D;animation:kring 1.6s infinite;z-index:-1;}
 .chat-overlay{display:none;position:fixed;inset:0;background:rgba(69,26,54,.35);z-index:79;}
 .chat-update-tag{font-family:var(--font-texte);font-size:11px;color:#17706C;background:#DDF3F1;border:1.5px solid #17706C;border-radius:8px;padding:5px 10px;margin-top:4px;align-self:flex-start;}
+.save-fail-notice{font-family:var(--font-texte);font-size:12px;color:#9B2335;background:#FBE9EB;border:1.5px solid #9B2335;border-radius:8px;padding:6px 12px;margin-top:6px;align-self:flex-start;max-width:86%;}
 
 /* ─── LOADING ─── */
 #loadingScreen{position:fixed;inset:0;background:#FFF4E0;display:flex;align-items:center;justify-content:center;z-index:999;flex-direction:column;gap:16px;}
@@ -2361,11 +2362,24 @@ async function handleSend() {
           addUpdateTag(data.updatedFields);
           if (data.patchedUpdates && Object.keys(data.patchedUpdates).length) {
             Object.assign(userProfile, data.patchedUpdates);
+            // Mettre à jour chiens[] et currentChien pour que selectChien() conserve les nouvelles valeurs
+            var cIdx = chiens.findIndex(function(c) { return c.id === currentChienId; });
+            if (cIdx !== -1) Object.assign(chiens[cIdx], data.patchedUpdates);
+            if (currentChien) Object.assign(currentChien, data.patchedUpdates);
             renderFicheSante(userProfile);
             renderSlide1(userProfile);
             renderSlide2(userProfile);
             renderSlide3(userProfile);
           }
+        }
+        if (data.saveFailed) {
+          var nomSave = (currentChien && currentChien.prenom_chien) || 'ton chien';
+          var failDiv = document.createElement('div');
+          failDiv.className = 'save-fail-notice';
+          failDiv.textContent = "Je n’ai pas réussi à enregistrer ça sur la fiche de " + nomSave + ". Réessaie dans un instant.";
+          var chatZone = document.getElementById('chatMessages');
+          chatZone.appendChild(failDiv);
+          chatZone.scrollTop = chatZone.scrollHeight;
         }
         chatHistory.push({ role: 'assistant', content: data.reply });
         await saveChatHistory(); replied = true;
