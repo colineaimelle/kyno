@@ -1,0 +1,15 @@
+# Dépendances
+node_modules/
+
+# Environnement local (clés secrètes — ne jamais committer)
+.env
+.env.local
+.env.*.local
+
+# Système
+.DS_Store
+Thumbs.db
+
+# Éditeurs
+.vscode/
+*.swp
