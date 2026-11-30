@@ -1252,44 +1252,52 @@ const DEMO_PROFILE = {
 (async function init() {
   let profile = null;
   try {
-    if (sb) {
-      const { data: { session } } = await sb.auth.getSession();
-      if (session) {
-        currentUser = session.user;
-        const { data: foyerData } = await sb.from('user').select('*').eq('email', currentUser.email).single();
-        if (foyerData) { foyer = foyerData; profile = foyerData; }
-        const { data: chiensData } = await sb.from('chien').select('*').eq('user_email', currentUser.email).eq('actif', true).order('ordre', { ascending: true });
-        if (chiensData && chiensData.length > 0) {
-          chiens = chiensData;
-          currentChienId = chiens[0].id;
-          currentChien = chiens[0];
-          profile = { ...(foyer || {}), ...currentChien };
+    // ── Auth et chargement du profil ────────────────────────────────────────
+    try {
+      if (sb) {
+        const { data: { session } } = await sb.auth.getSession();
+        if (session) {
+          currentUser = session.user;
+          const { data: foyerData } = await sb.from('user').select('*').eq('email', currentUser.email).single();
+          if (foyerData) { foyer = foyerData; profile = foyerData; }
+          const { data: chiensData } = await sb.from('chien').select('*').eq('user_email', currentUser.email).eq('actif', true).order('ordre', { ascending: true });
+          if (chiensData && chiensData.length > 0) {
+            chiens = chiensData;
+            currentChienId = chiens[0].id;
+            currentChien = chiens[0];
+            profile = { ...(foyer || {}), ...currentChien };
+          }
         }
       }
+    } catch (e) { console.warn('Auth/profil:', e); }
+
+    if (!profile) {
+      if (REQUIRE_AUTH) { window.location.href = 'acces.html'; return; }
+      profile = DEMO_PROFILE;
     }
-  } catch (e) { console.warn('Auth/profil:', e); }
 
-  if (!profile) {
-    if (REQUIRE_AUTH) { window.location.href = 'acces.html'; return; }
-    profile = DEMO_PROFILE;
-  }
+    userProfile = profile;
+    buildDogSelector();
+    renderAll(profile);
+    checkRetractationVisibility();
+    await loadChatHistory();
+    if (sb && currentUser) { sb.from('user').update({ derniere_connexion: new Date().toISOString() }).eq('email', currentUser.email).then(() => {}).catch(() => {}); }
 
-  userProfile = profile;
-  buildDogSelector();
-  renderAll(profile);
-  checkRetractationVisibility();
-  await loadChatHistory();
-  if (sb && currentUser) { sb.from('user').update({ derniere_connexion: new Date().toISOString() }).eq('email', currentUser.email).then(() => {}).catch(() => {}); }
-  document.getElementById('loadingScreen').style.display = 'none';
-
-  // Auto-génération pour un chien ajouté sans recette (flag posé par quiz.html)
-  if (sessionStorage.getItem('kyno_new_chien') === 'true') {
-    sessionStorage.removeItem('kyno_new_chien');
-    const newDog = chiens.find(function(c) { return !c.recette || !c.recette_verifiee; });
-    if (newDog) {
-      selectChien(newDog.id);
-      setTimeout(function() { generateMenuPourChien(newDog.id, true); }, 400);
+    // Auto-génération pour un chien ajouté sans recette (flag posé par quiz.html)
+    if (sessionStorage.getItem('kyno_new_chien') === 'true') {
+      sessionStorage.removeItem('kyno_new_chien');
+      const newDog = chiens.find(function(c) { return !c.recette || !c.recette_verifiee; });
+      if (newDog) {
+        selectChien(newDog.id);
+        setTimeout(function() { generateMenuPourChien(newDog.id, true); }, 400);
+      }
     }
+  } catch (err) {
+    console.error('Erreur init espace client:', err);
+    var txt = document.querySelector('#loadingScreen .loading-txt');
+    if (txt) txt.textContent = 'Une erreur est survenue. Recharge la page ou contacte bonjour@monkyno.fr.';
+  } finally {
+    document.getElementById('loadingScreen').style.display = 'none';
   }
 })();
 
@@ -2541,7 +2549,7 @@ async function wlInscrireEC(evt) {
     okEl.style.display = 'block';
   } catch(e) {
     btnEl.disabled = false;
-    btnEl.textContent = 'Me prévenir à l'ouverture';
+    btnEl.textContent = "Me prévenir à l'ouverture";
     errEl.textContent = 'Une erreur est survenue. Réessaie ou écris-nous à bonjour@monkyno.fr.';
     errEl.style.display = 'block';
   }
