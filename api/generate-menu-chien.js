@@ -175,6 +175,10 @@ module.exports = async function handler(req, res) {
       if (mc.batch_special)                                                    chienPatch.batch_special       = mc.batch_special;
       if (Array.isArray(mc.ingredients_grammes_crus) && mc.ingredients_grammes_crus.length)
                                                                                chienPatch.ingredients_grammes_crus = mc.ingredients_grammes_crus;
+      if (mc.cible_kcal_jour)      chienPatch.cible_kcal_jour      = mc.cible_kcal_jour;
+      if (mc.kcal_jour_recette)    chienPatch.kcal_jour_recette    = mc.kcal_jour_recette;
+      if (mc.poids_reference_kg)   chienPatch.poids_reference_kg   = mc.poids_reference_kg;
+      if (mc.apports_calcules_le)  chienPatch.apports_calcules_le  = mc.apports_calcules_le;
       await patchChien(mc.chien_id, chienPatch);
     }));
     patchResults.forEach((r, i) => {

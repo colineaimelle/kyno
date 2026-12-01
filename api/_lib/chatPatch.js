@@ -19,6 +19,8 @@ const CHIEN_COLS_AUTORISE = new Set([
   'observations', 'proteine_principale', 'apports', 'batch_special',
   'ingredients_grammes_crus', 'recette', 'recette_verifiee', 'score_bullets',
   'derniere_generation', 'chat_history', 'msg_count', 'msg_count_date',
+  // Valeurs nutritionnelles calculées et vérifiées lors de la génération du menu
+  'cible_kcal_jour', 'kcal_jour_recette', 'poids_reference_kg', 'apports_calcules_le',
 ]);
 
 const ETATS_DIGESTION = ['Selles normales', 'Selles molles', 'Diarrhée', 'Constipation', 'Transit irrégulier'];

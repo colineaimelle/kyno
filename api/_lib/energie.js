@@ -59,7 +59,9 @@ function besoinKcalJour(chien) {
   const poids = parseFloat(chien.poids) || 0;
   if (poids <= 0) return null;
 
-  const rer = 70 * Math.pow(poids, 0.75);
+  // Cible calculée sur le poids de forme (poids_ideal) si renseigné, sinon poids actuel.
+  const poidsCalc = parseFloat(chien.poids_ideal) > 0 ? parseFloat(chien.poids_ideal) : poids;
+  const rer = 70 * Math.pow(poidsCalc, 0.75);
   const age = normaliser(chien.age || '');
 
   // ── Chiots : coefficients spéciaux, remplacent activité et stérilisation ──────
@@ -73,8 +75,7 @@ function besoinKcalJour(chien) {
 
   if (estSterilise(chien.sexe)) coeff *= 0.85;
 
-  const poidsRef = parseFloat(chien.poids_ideal) > 0 ? parseFloat(chien.poids_ideal) : poids;
-  if (ageEnAns(age) >= seuilSenior(poidsRef)) coeff *= 0.90;
+  if (ageEnAns(age) >= seuilSenior(poidsCalc)) coeff *= 0.90;
 
   const objectifs = Array.isArray(chien.objectifs) ? chien.objectifs.map(normaliser) : [];
   const hasObj = kw => objectifs.some(o => o.includes(kw));
@@ -86,13 +87,12 @@ function besoinKcalJour(chien) {
   if (hasObj('perte de poids')) {
     const poidsIdeal = parseFloat(chien.poids_ideal);
     if (poidsIdeal > 0) {
-      // Plancher de sécurité = max(RER(ideal), RER(actuel))
-      // Pour un chien en surpoids (actuel > ideal), cela donne 1,0 × RER(actuel).
-      kcal = Math.max(70 * Math.pow(poidsIdeal, 0.75), rer);
+      // rer = RER(ideal). Plancher de sécurité = max(RER(ideal), RER(actuel)).
+      // Pour un chien en surpoids, le plancher RER(actuel) préserve les besoins métaboliques réels.
+      const rerCurrent = 70 * Math.pow(poids, 0.75);
+      kcal = Math.max(rer, rerCurrent);
     } else {
-      // Sans poids idéal : besoin d'entretien × 0,8
       kcal = rer * coeff * 0.80;
-      // Garde-fou : jamais sous 1,0 × RER du poids actuel
       kcal = Math.max(kcal, rer);
     }
   } else {

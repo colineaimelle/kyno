@@ -115,6 +115,22 @@ console.log('\n=== Tests energie.js ===\n');
   assertApprox(kcal, 553, 3, 'femelle stérilisée 12 kg modérée 7-10 ans → ≈ 553 kcal');
 }
 
+// poids_ideal renseigné (cas normal, sans perte de poids) : cible calculée sur poids_ideal
+// Femelle stérilisée, poids actuel 14 kg, poids_ideal 12 kg, modérée
+// RER(ideal=12) = 70 × 12^0,75 = 451,2 | × 1,6 × 0,85 = 613,6 → ≈ 614
+{
+  const kcal = besoinKcalJour({
+    poids: 14, poids_ideal: 12, age: '3 à 7 ans', sexe: 'femelle stérilisée',
+    activite: 'modéré', objectifs: [],
+  });
+  assertApprox(kcal, 614, 3, 'cible sur poids_ideal=12 kg (poids actuel=14 kg) → ≈ 614 kcal');
+  const kcalCurrentBased = besoinKcalJour({
+    poids: 14, age: '3 à 7 ans', sexe: 'femelle stérilisée',
+    activite: 'modéré', objectifs: [],
+  });
+  assert(kcal < kcalCurrentBased, 'cible avec poids_ideal < cible sur poids actuel (chien en surpoids)');
+}
+
 // null si poids manquant
 {
   const kcal = besoinKcalJour({ age: '3 à 7 ans', activite: 'modéré', objectifs: [] });

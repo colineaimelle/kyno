@@ -18,6 +18,7 @@
 const { getSaison, buildMultiDogMenuPrompt, ajusterRations } = require('./menuGen');
 const { besoinKcalJour } = require('./energie');
 const { verifierMenu }   = require('./verifierMenu');
+const { kcalTotale }     = require('./calories');
 
 const MAX_TOKENS = 8000;
 
@@ -216,6 +217,22 @@ async function genererMenuFoyer(chiens, foyer, options = {}) {
       // Alertes pour chaque chien bloqué
       for (const e of echecs) {
         await envoyerAlerteBloquage(e.chien, ciblesKcal, e.raisons1, e.raisons2);
+      }
+    }
+  }
+
+  // 3.5. Annoter les mc passants avec les valeurs nutritionnelles vérifiées (stockées sur le chien)
+  if (menuDataFinal.chiens && menuDataFinal.chiens.length > 0) {
+    const todayApports = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
+    for (const mc of menuDataFinal.chiens) {
+      const c = chienMap[mc.chien_id];
+      if (!c) continue;
+      const { kcal: kcalRec } = kcalTotale(mc.ingredients_grammes_crus || []);
+      if (kcalRec > 0) {
+        mc.cible_kcal_jour    = ciblesKcal[mc.chien_id] || null;
+        mc.kcal_jour_recette  = Math.round(kcalRec);
+        mc.poids_reference_kg = parseFloat(c.poids_ideal) > 0 ? parseFloat(c.poids_ideal) : parseFloat(c.poids);
+        mc.apports_calcules_le = todayApports;
       }
     }
   }

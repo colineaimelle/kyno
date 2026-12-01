@@ -192,6 +192,7 @@ console.log('\n7. Whitelist');
   'observations', 'proteine_principale', 'apports', 'batch_special',
   'ingredients_grammes_crus', 'recette', 'recette_verifiee', 'score_bullets',
   'derniere_generation', 'chat_history', 'msg_count', 'msg_count_date',
+  'cible_kcal_jour', 'kcal_jour_recette', 'poids_reference_kg', 'apports_calcules_le',
 ].forEach(col => {
   assert(CHIEN_COLS_AUTORISE.has(col), `${col} dans la whitelist`);
 });
