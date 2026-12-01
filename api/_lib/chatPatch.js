@@ -2,11 +2,23 @@
 
 // Whitelist des colonnes chien existantes dans Supabase.
 // Tout champ inconnu est ignoré (loggé) sans faire échouer les autres.
+// Colonnes verrouillées exclues : id, user_email, created_at, actif, ordre,
+//   prenom_chien, race, sexe, age.
 const CHIEN_COLS_AUTORISE = new Set([
+  // Profil santé — mis à jour par le chat IA
   'poids', 'poids_historique',
-  'allergies', 'sensibilites', 'objectifs',
-  'activite', 'comportement', 'antecedents',
-  'score_sante', 'digestion', 'digestion_historique',
+  'allergies', 'sensibilites', 'reactions_allergiques',
+  'objectifs', 'activite', 'comportement', 'antecedents', 'score_sante',
+  'digestion', 'digestion_historique',
+  'maladies',           // jsonb
+  'traitements',        // text
+  'reaction_statut',    // text
+  'mode_alimentaire',   // text
+  'alimentation_actuelle', // jsonb
+  // Mis à jour par le pipeline de génération ou des fonctions dédiées
+  'observations', 'proteine_principale', 'apports', 'batch_special',
+  'ingredients_grammes_crus', 'recette', 'recette_verifiee', 'score_bullets',
+  'derniere_generation', 'chat_history', 'msg_count', 'msg_count_date',
 ]);
 
 /**

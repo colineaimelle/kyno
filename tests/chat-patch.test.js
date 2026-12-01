@@ -24,15 +24,15 @@ console.log('\n=== Tests chat-patch.js ===\n');
 console.log('1. Routage des champs');
 {
   const { chienPatch, ignoredFields } = buildChienPatch(
-    { activite: 'sportif', maladies: 'otite', reaction_statut: 'ok' },
+    { activite: 'sportif', champ_invente: 'valeur', colonne_inconnue: 42 },
     {},
     '2026-11-30'
   );
   assert(chienPatch.activite === 'sportif', 'activite → chienPatch');
-  assert(!('maladies' in chienPatch), 'maladies non whitelist → ignoré');
-  assert(!('reaction_statut' in chienPatch), 'reaction_statut non whitelist → ignoré');
-  assert(ignoredFields.includes('maladies'), 'maladies dans ignoredFields');
-  assert(ignoredFields.includes('reaction_statut'), 'reaction_statut dans ignoredFields');
+  assert(!('champ_invente' in chienPatch), 'champ_invente non whitelist → ignoré');
+  assert(!('colonne_inconnue' in chienPatch), 'colonne_inconnue non whitelist → ignoré');
+  assert(ignoredFields.includes('champ_invente'), 'champ_invente dans ignoredFields');
+  assert(ignoredFields.includes('colonne_inconnue'), 'colonne_inconnue dans ignoredFields');
 }
 {
   const { chienPatch } = buildChienPatch(
@@ -49,13 +49,13 @@ console.log('1. Routage des champs');
 console.log('\n2. Champ inconnu isolé');
 {
   const { chienPatch, ignoredFields } = buildChienPatch(
-    { poids: 12.5, traitements: 'antiflea', mode_alimentaire: 'barf' },
+    { poids: 12.5, champ_foo: 'x', champ_bar: 99 },
     {},
     '2026-11-30'
   );
   assert(chienPatch.poids === 12.5, 'poids envoyé malgré champs inconnus');
-  assert(!('traitements' in chienPatch), 'traitements ignoré');
-  assert(!('mode_alimentaire' in chienPatch), 'mode_alimentaire ignoré');
+  assert(!('champ_foo' in chienPatch), 'champ_foo ignoré');
+  assert(!('champ_bar' in chienPatch), 'champ_bar ignoré');
   assert(ignoredFields.length === 2, '2 champs ignorés');
 }
 
@@ -151,16 +151,45 @@ console.log('\n6. allergies');
   assert(chienPatch.allergies.length === 3, 'pas de doublon');
 }
 
-// ── 7. CHIEN_COLS_AUTORISE contient les colonnes attendues ────────────────────
+// ── 7. Whitelist — toutes les colonnes writable confirmées ───────────────────
 console.log('\n7. Whitelist');
-['poids', 'poids_historique', 'allergies', 'sensibilites', 'objectifs',
- 'activite', 'comportement', 'antecedents', 'score_sante', 'digestion', 'digestion_historique'
+[
+  'poids', 'poids_historique',
+  'allergies', 'sensibilites', 'reactions_allergiques',
+  'objectifs', 'activite', 'comportement', 'antecedents', 'score_sante',
+  'digestion', 'digestion_historique',
+  'maladies', 'traitements', 'reaction_statut', 'mode_alimentaire', 'alimentation_actuelle',
+  'observations', 'proteine_principale', 'apports', 'batch_special',
+  'ingredients_grammes_crus', 'recette', 'recette_verifiee', 'score_bullets',
+  'derniere_generation', 'chat_history', 'msg_count', 'msg_count_date',
 ].forEach(col => {
   assert(CHIEN_COLS_AUTORISE.has(col), `${col} dans la whitelist`);
 });
-['race', 'age', 'sexe', 'maladies', 'traitements', 'observations'].forEach(col => {
-  assert(!CHIEN_COLS_AUTORISE.has(col), `${col} hors whitelist`);
+['race', 'age', 'sexe', 'id', 'user_email', 'actif', 'ordre', 'prenom_chien', 'created_at'].forEach(col => {
+  assert(!CHIEN_COLS_AUTORISE.has(col), `${col} hors whitelist (verrouillé)`);
 });
+
+// ── 8. Les 5 colonnes précédemment exclues passent dans chienPatch ───────────
+console.log('\n8. Colonnes jsonb/text précédemment manquantes');
+{
+  const { chienPatch, ignoredFields } = buildChienPatch(
+    {
+      maladies: ['diabète', 'hypothyroïdie'],
+      traitements: 'Levothyrox 0.1 mg/j',
+      reaction_statut: 'stable',
+      mode_alimentaire: 'barf',
+      alimentation_actuelle: { marque: 'Acana', type: 'croquettes' },
+    },
+    {},
+    '2026-12-01'
+  );
+  assert(Array.isArray(chienPatch.maladies), 'maladies (jsonb) → chienPatch');
+  assert(chienPatch.traitements === 'Levothyrox 0.1 mg/j', 'traitements (text) → chienPatch');
+  assert(chienPatch.reaction_statut === 'stable', 'reaction_statut (text) → chienPatch');
+  assert(chienPatch.mode_alimentaire === 'barf', 'mode_alimentaire (text) → chienPatch');
+  assert(typeof chienPatch.alimentation_actuelle === 'object', 'alimentation_actuelle (jsonb) → chienPatch');
+  assert(ignoredFields.length === 0, 'aucun champ ignoré pour ces 5 colonnes');
+}
 
 // ── Résultat ─────────────────────────────────────────────────────────────────
 console.log(`\n${'─'.repeat(40)}`);
