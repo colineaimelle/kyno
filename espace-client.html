@@ -491,6 +491,7 @@ h2{font-family:var(--font-titre);font-weight:400;font-synthesis:none;font-size:c
 .chat-overlay{display:none;position:fixed;inset:0;background:rgba(69,26,54,.35);z-index:79;}
 .chat-update-tag{font-family:var(--font-texte);font-size:11px;color:#17706C;background:#DDF3F1;border:1.5px solid #17706C;border-radius:8px;padding:5px 10px;margin-top:4px;align-self:flex-start;}
 .save-fail-notice{font-family:var(--font-texte);font-size:12px;color:#9B2335;background:#FBE9EB;border:1.5px solid #9B2335;border-radius:8px;padding:6px 12px;margin-top:6px;align-self:flex-start;max-width:86%;}
+.poids-ideal-line{display:block;font-family:var(--font-texte);font-size:12px;color:#6E4A63;margin-top:4px;}
 
 /* ─── LOADING ─── */
 #loadingScreen{position:fixed;inset:0;background:#FFF4E0;display:flex;align-items:center;justify-content:center;z-index:999;flex-direction:column;gap:16px;}
@@ -806,6 +807,7 @@ h2{font-family:var(--font-titre);font-weight:400;font-synthesis:none;font-size:c
                   <div class="weight-now">
                     <b id="weightNow">—</b>
                     <span class="weight-delta" id="weightDelta"></span>
+                    <span class="poids-ideal-line" id="poidsIdealLine"></span>
                   </div>
                 </div>
                 <div class="weight-svg-wrap" id="weightSvgWrap"></div>
@@ -944,9 +946,10 @@ h2{font-family:var(--font-titre);font-weight:400;font-synthesis:none;font-size:c
             <b id="weightNow2">—</b>
             <span class="weight-delta" id="weightDelta2"></span>
           </div>
+          <span class="poids-ideal-line" id="poidsIdealLine2"></span>
         </div>
         <div class="weight-svg-wrap" id="weightSvgWrap2"></div>
-        <p class="sante-note">La courbe est mise a jour chaque semaine grace au chat.</p>
+        <p class="sante-note">La courbe est mise à jour chaque semaine grâce au chat.</p>
       </div>
     </div>
     <!-- Carte Ce qu'on vise ensemble -->
@@ -1409,11 +1412,17 @@ function renderSlide1(p) {
   // Sections optionnelles (poids_forme, apport_journalier, sensibilites, digestion)
   const s1ex = document.getElementById('s1Extra');
   if (s1ex) {
+    var lastDigS1 = Array.isArray(p.digestion_historique) && p.digestion_historique.length
+      ? p.digestion_historique[p.digestion_historique.length - 1]
+      : null;
+    var digItemS1 = lastDigS1
+      ? [lastDigS1.etat + ' · signalé le ' + formatDateFr(lastDigS1.date)]
+      : toArr(p.digestion);
     const extras = [
-      { label: 'Poids de forme', items: p.poids_forme ? [p.poids_forme] : [] },
+      { label: 'Poids de forme', items: (p.poids_ideal || p.poids_forme) ? [p.poids_ideal || p.poids_forme] : [] },
       { label: 'Apport', items: p.apport_journalier ? [p.apport_journalier] : [] },
       { label: 'Surveiller', items: toArr(p.sensibilites) },
-      { label: 'Digestion', items: toArr(p.digestion) }
+      { label: 'Digestion', items: digItemS1 }
     ].filter(s => s.items.length);
 s1ex.innerHTML = extras.map(s =>
   `<div class="s1-extra-section"><div class="s1-extra-title">${s.label}</div>`
@@ -1563,12 +1572,18 @@ function renderWeight(p) {
   const first = vals[0], last = vals[vals.length - 1];
   const delta = +(last - first).toFixed(1);
   document.getElementById('weightNow').textContent = last + ' kg';
-  const dEl = document.getElementById('weightDelta');
-  dEl.style.display = 'inline-block';
+  const dElS3 = document.getElementById('weightDelta');
+  dElS3.style.display = 'inline-block';
   const up = delta > 0, flat = delta === 0;
-  dEl.textContent = (up ? '↑ +' : flat ? '→ ' : '↓ ') + (flat ? 'stable' : Math.abs(delta) + ' kg') + (flat ? '' : ' depuis le début');
-  dEl.style.background = flat ? '#E8DCC6' : '#DDF3F1';
-  dEl.style.color = flat ? '#6E4A63' : '#17706C';
+  const deltaStrS3 = Math.abs(delta).toFixed(1).replace('.', ',');
+  dElS3.textContent = flat ? 'stable' : (up ? '+' : '−') + deltaStrS3 + ' kg';
+  dElS3.style.background = flat ? '#E8DCC6' : '#DDF3F1';
+  dElS3.style.color = flat ? '#6E4A63' : '#17706C';
+  var idealElS3 = document.getElementById('poidsIdealLine');
+  if (idealElS3) {
+    var idealS3 = p.poids_ideal || p.poids_forme;
+    idealElS3.textContent = idealS3 ? 'Poids de forme : ' + idealS3 + ' kg' : 'Poids de forme : à préciser';
+  }
 }
 
 // ─── SLIDE 4 ───
@@ -1617,13 +1632,20 @@ function renderFicheSante(p) {
   // Ce que l'on sait
   const know = document.getElementById('ficheKnowList');
   if (know) {
+    // Digestion : dernier état + date signalée
+    var lastDig = Array.isArray(p.digestion_historique) && p.digestion_historique.length
+      ? p.digestion_historique[p.digestion_historique.length - 1]
+      : null;
+    var digVal = lastDig
+      ? lastDig.etat + ' · signalé le ' + formatDateFr(lastDig.date)
+      : (p.digestion || null);
     const rows = [
       { label: 'Maladies', val: toArr(p.maladies).join(', ') || 'Aucune' },
       { label: 'Allergies', val: toArr(p.allergies).join(', ') || 'Aucune allergie connue' },
       { label: 'Intolérances', val: toArr(p.intolerances).join(', ') || 'Aucune' },
       { label: 'Traitements', val: toArr(p.traitements).join(', ') || 'Aucun traitement en cours' },
       toArr(p.sensibilites).length ? { label: 'À surveiller', val: toArr(p.sensibilites).join(', ') } : null,
-      toArr(p.digestion).length   ? { label: 'Digestion',    val: toArr(p.digestion).join(', ') }     : null,
+      digVal ? { label: 'Digestion', val: digVal } : null,
     ].filter(Boolean);
     const nom = cap(p.prenom_chien || 'ce chien');
     const removeLink = chiens.length > 0
@@ -1662,6 +1684,7 @@ function renderFicheSante(p) {
     if (hist.length < 2) {
       wrap.innerHTML = '<span class="sante-note">La courbe apparaîtra après quelques semaines de suivi.</span>';
       if (nowEl) nowEl.textContent = p.poids ? p.poids + ' kg' : '—';
+      if (dEl) dEl.style.display = 'none';
     } else {
       const W=600,H=150,padX=30,padY=24;
       const vals=hist.map(h=>h.poids);
@@ -1670,7 +1693,7 @@ function renderFicheSante(p) {
       const pts=hist.map((h,i)=>({x:padX+i*stepX,y:padY+(H-padY*2)*(1-(h.poids-min)/range),h}));
       const poly=pts.map(pt=>`${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(' ');
       const area=`${padX},${H-padY} `+poly+` ${W-padX},${H-padY}`;
-      const poidsF = p.poids_forme;
+      const poidsF = p.poids_ideal || p.poids_forme;
       const formeLine = poidsF ? (() => {
         const fy = padY+(H-padY*2)*(1-(poidsF-min)/range);
         return `<line x1="${padX}" y1="${fy.toFixed(1)}" x2="${W-padX}" y2="${fy.toFixed(1)}" stroke="#F2B630" stroke-width="2" stroke-dasharray="6,4"/>`;
@@ -1684,14 +1707,21 @@ function renderFicheSante(p) {
         <text x="${pt.x.toFixed(1)}" y="${H-6}" text-anchor="middle" font-family="var(--font-texte)" font-size="11" font-weight="600" fill="#6E4A63">${esc(pt.h.label)}</text>`).join('')}
       </svg>`;
       const first=vals[0],last=vals[vals.length-1],delta=+(last-first).toFixed(1);
-      if (nowEl) nowEl.textContent = last+' kg';
+      if (nowEl) nowEl.textContent = last + ' kg';
       if (dEl) {
-        dEl.style.display='inline-block';
-        const up=delta>0,flat=delta===0;
-        dEl.textContent=(up?'+ ':flat?'':'- ')+Math.abs(delta)+' kg';
-        dEl.style.background=flat?'#E8DCC6':'#DDF3F1';
-        dEl.style.color=flat?'#6E4A63':'#17706C';
+        dEl.style.display = 'inline-block';
+        const up = delta > 0, flat = delta === 0;
+        const deltaStr = Math.abs(delta).toFixed(1).replace('.', ',');
+        dEl.textContent = flat ? 'stable' : (up ? '+' : '−') + deltaStr + ' kg';
+        dEl.style.background = flat ? '#E8DCC6' : '#DDF3F1';
+        dEl.style.color = flat ? '#6E4A63' : '#17706C';
       }
+    }
+    // Poids de forme sous le poids actuel
+    var idealEl2 = document.getElementById('poidsIdealLine2');
+    if (idealEl2) {
+      var ideal = p.poids_ideal || p.poids_forme;
+      idealEl2.textContent = ideal ? 'Poids de forme : ' + ideal + ' kg' : 'Poids de forme : à préciser';
     }
   }
 
@@ -2509,6 +2539,14 @@ function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; }
 function esc(t) { if (t == null) return ''; return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 function renderIaText(t) { if (t == null) return ''; return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>'); }
 function formatMonth(iso) { if (!iso) return 'récemment'; try { return new Date(iso).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }); } catch (e) { return 'récemment'; } }
+function formatDateFr(isoDate) {
+  if (!isoDate) return '';
+  try {
+    const [, m, d] = isoDate.split('-').map(Number);
+    const mois = ['jan.','fév.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'][m - 1];
+    return (d === 1 ? '1er' : d) + ' ' + mois;
+  } catch(e) { return isoDate; }
+}
 function daysSince(iso) { if (!iso) return 0; const d = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000); return d > 0 ? d : 0; }
 function shortLabel(s) { return String(s || '').replace(/^Semaine du /i, ''); }
 

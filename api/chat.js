@@ -74,6 +74,19 @@ module.exports = async function handler(req, res) {
     const pm  = profile.poids ? Math.pow(profile.poids, 0.75).toFixed(2) : 'inconnu';
     const nom = profile.prenom_chien || profile.prenom || 'ton chien';
 
+    // Variation de poids vs pesée précédente
+    const histSorted = Array.isArray(profile.poids_historique)
+      ? [...profile.poids_historique].sort((a, b) => a.label.localeCompare(b.label))
+      : [];
+    const prevEntry = histSorted.length > 0 ? histSorted[histSorted.length - 1] : null;
+    const variationPct = prevEntry && profile.poids && prevEntry.poids
+      ? ((profile.poids - prevEntry.poids) / prevEntry.poids * 100)
+      : null;
+    const variationStr = variationPct !== null
+      ? ` — variation : ${variationPct > 0 ? '+' : ''}${variationPct.toFixed(1)} % vs ${prevEntry.poids} kg le ${prevEntry.label}`
+      : '';
+    const poidsIdeal = profile.poids_ideal || profile.poids_forme || null;
+
     const sexe      = (profile.sexe || '').toLowerCase();
     const estFemelle = sexe.includes('femelle');
     const allergies  = Array.isArray(profile.allergies) ? profile.allergies : [];
@@ -102,7 +115,8 @@ ${recettesActuelles}
 PROFIL COMPLET :
 - Race : ${profile.race || 'non renseignée'}
 - Âge : ${profile.age || 'non renseigné'}
-- Poids : ${profile.poids ? profile.poids + ' kg (PM : ' + pm + ' kg)' : 'non renseigné'}
+- Poids : ${profile.poids ? profile.poids + ' kg (PM : ' + pm + ' kg)' : 'non renseigné'}${variationStr}
+- Poids de forme (poids_ideal) : ${poidsIdeal ? poidsIdeal + ' kg' : 'inconnu'}
 - Sexe : ${profile.sexe || 'non renseigné'}
 - Activité : ${profile.activite || 'non renseignée'}
 - Environnement : ${profile.environnement || 'non renseigné'}
@@ -119,9 +133,9 @@ Tu réponds TOUJOURS avec ce JSON exact, sans texte avant ni après, sans balise
   "reply": "ta réponse au propriétaire, en texte naturel. Utilise **texte** pour le gras.",
   "updates": {
     // Uniquement les champs CONFIRMÉS à mettre à jour, vide {} si rien ne change.
-    // Champs modifiables : poids (number), allergies (array — nouvelles allergies SEULEMENT),
+    // Champs modifiables : poids (number), poids_ideal (number), allergies (array — nouvelles SEULEMENT),
     // sensibilites (array), objectifs (array), activite (string), comportement (string), antecedents (string), score_sante (number),
-    // digestion (string — état des selles et de la digestion, ex. "selles normales", "selles molles", "digestion stable")
+    // digestion (string — état court et neutre, sans temporalité : "Selles normales", "Selles molles", "Diarrhée", "Constipation")
   },
   "observations": [
     // Observations informelles sur l'état de ${nom} mentionnées dans ce message du propriétaire.
@@ -138,9 +152,15 @@ RÈGLES SUR observations :
 - Tableau vide [] si aucune observation dans ce message
 
 RÈGLES DE MISE À JOUR DU PROFIL :
-- Si le propriétaire mentionne un changement (poids, nouvelle allergie, activité, etc.), demande TOUJOURS confirmation avant de mettre à jour : "Je note X, je mets à jour la fiche de ${nom} ?"
-- Mets "updates": {} tant que le propriétaire n'a pas confirmé explicitement
-- Quand le propriétaire confirme ("oui", "exactement", "c'est ça", etc.), remplis "updates" avec les valeurs confirmées
+- Confirmation obligatoire avant mise à jour : poids, poids_ideal, allergies, maladies, traitements. Demande "Je note [X] pour ${nom}, je mets à jour la fiche ?" et attends le "oui" avant de remplir "updates".
+- Enregistrement immédiat (sans confirmation) : digestion, activite, comportement, antecedents. Enregistre directement et confirme dans ta réponse.
+- Mets "updates": {} tant que les champs nécessitant confirmation ne sont pas confirmés explicitement.
+- Ne répète JAMAIS dans "updates" un champ dont la valeur n'a pas changé depuis le profil actuel.
+
+RÈGLES SUR LE POIDS :
+- Ne qualifie jamais un changement de poids de "positif" ou "négatif" sans le comparer au poids de forme (poids_ideal).
+- Si poids_ideal est inconnu : demande au propriétaire si ${nom} est à son poids de forme. S'il/elle donne une valeur, enregistre-la dans poids_ideal (confirmation obligatoire).
+- Si la variation dépasse 5 % vs la pesée précédente : mentionne-le clairement et propose d'adapter le menu. Après confirmation du propriétaire, mettre generer_menu à true.
 
 CHAMPS VERROUILLÉS — REFUS POLI :
 - Si le propriétaire demande à modifier race, sexe, age, prenom_chien ou email, réponds : "Ces informations ne peuvent être modifiées que par notre support technique à ${CONTACT_EMAIL}."
@@ -208,7 +228,12 @@ FORMAT DU TEXTE dans le champ "reply" : pas d'emoji, pas de tiret cadratin, pas 
     let saveFailed = false;
     let saveFailedFields = [];
     if (authedEmail && Object.keys(updates).length > 0) {
-      const { chienPatch, ignoredFields } = buildChienPatch(updates, profile, today);
+      // Filtrer les champs dont la valeur n'a pas changé (évite de répéter le badge "Fiche mise à jour")
+      const changedUpdates = {};
+      Object.entries(updates).forEach(([k, v]) => {
+        if (JSON.stringify(profile[k]) !== JSON.stringify(v)) changedUpdates[k] = v;
+      });
+      const { chienPatch, ignoredFields } = buildChienPatch(changedUpdates, profile, today);
       if (ignoredFields.length) {
         console.warn(`[chat] Champs ignorés (non whitelist) : ${ignoredFields.join(', ')}`);
       }

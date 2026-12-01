@@ -59,7 +59,7 @@ console.log('\n2. Champ inconnu isolé');
   assert(ignoredFields.length === 2, '2 champs ignorés');
 }
 
-// ── 3. poids_historique — dédoublonnage par jour, sans troncature ────────────
+// ── 3. poids_historique — backfill, dédoublonnage, sans troncature ───────────
 console.log('\n3. poids_historique');
 {
   const existing = [
@@ -87,6 +87,36 @@ console.log('\n3. poids_historique');
     '2026-12-01'
   );
   assert(chienPatch.poids_historique.length === 11, 'pas de troncature (11 entrées)');
+}
+{
+  // Backfill : historique vide → ajouter l'ancien poids daté du created_at
+  const { chienPatch } = buildChienPatch(
+    { poids: 2.2 },
+    { poids: 2.0, poids_historique: [], created_at: '2026-10-01T10:00:00Z' },
+    '2026-12-01'
+  );
+  assert(chienPatch.poids_historique.length === 2, 'backfill : 2 entrées (ancien + nouveau)');
+  assert(chienPatch.poids_historique[0].poids === 2.0, 'ancien poids en premier');
+  assert(chienPatch.poids_historique[1].poids === 2.2, 'nouveau poids en dernier');
+  assert(chienPatch.poids_historique[0].label !== '2026-12-01', 'ancien poids daté du created_at');
+}
+{
+  // Backfill ignoré si created_at est aujourd'hui
+  const { chienPatch } = buildChienPatch(
+    { poids: 2.2 },
+    { poids: 2.0, poids_historique: [], created_at: '2026-12-01T08:00:00Z' },
+    '2026-12-01'
+  );
+  assert(chienPatch.poids_historique.length === 1, 'pas de backfill si created_at = aujourd\'hui');
+}
+{
+  // Pas de backfill si l'historique existant n'est pas vide
+  const { chienPatch } = buildChienPatch(
+    { poids: 2.4 },
+    { poids: 2.2, poids_historique: [{ label: '2026-11-01', poids: 2.0 }, { label: '2026-11-30', poids: 2.2 }], created_at: '2026-10-01T10:00:00Z' },
+    '2026-12-01'
+  );
+  assert(chienPatch.poids_historique.length === 3, 'pas de backfill si historique non vide');
 }
 
 // ── 4. digestion_historique — alimenté quand digestion mise à jour ───────────
@@ -154,7 +184,7 @@ console.log('\n6. allergies');
 // ── 7. Whitelist — toutes les colonnes writable confirmées ───────────────────
 console.log('\n7. Whitelist');
 [
-  'poids', 'poids_historique',
+  'poids', 'poids_historique', 'poids_ideal',
   'allergies', 'sensibilites', 'reactions_allergiques',
   'objectifs', 'activite', 'comportement', 'antecedents', 'score_sante',
   'digestion', 'digestion_historique',

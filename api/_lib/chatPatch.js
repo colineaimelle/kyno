@@ -6,7 +6,7 @@
 //   prenom_chien, race, sexe, age.
 const CHIEN_COLS_AUTORISE = new Set([
   // Profil santé — mis à jour par le chat IA
-  'poids', 'poids_historique',
+  'poids', 'poids_historique', 'poids_ideal',
   'allergies', 'sensibilites', 'reactions_allergiques',
   'objectifs', 'activite', 'comportement', 'antecedents', 'score_sante',
   'digestion', 'digestion_historique',
@@ -41,7 +41,18 @@ function buildChienPatch(updates, profile, today) {
   if (updates.poids != null) {
     const existingPoids = Array.isArray(profile.poids_historique) ? profile.poids_historique : [];
     const without = existingPoids.filter(e => e.label !== today);
-    patch.poids_historique = [...without, { label: today, poids: updates.poids }];
+
+    // Historique vide + poids existant : enregistrer l'ancien poids daté du created_at
+    let baseHistory = without;
+    if (baseHistory.length === 0 && profile.poids != null) {
+      const createdDate = profile.created_at
+        ? new Date(profile.created_at).toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' })
+        : null;
+      if (createdDate && createdDate !== today) {
+        baseHistory = [{ label: createdDate, poids: profile.poids }];
+      }
+    }
+    patch.poids_historique = [...baseHistory, { label: today, poids: updates.poids }];
   }
 
   // Colonnes text en base → sérialiser si l'IA envoie un array
