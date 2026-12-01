@@ -8,6 +8,55 @@ const { genererMenuFoyer }             = require('./_lib/genererMenuChien');
 const { buildChienPatch }              = require('./_lib/chatPatch');
 
 const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'colinemngl@gmail.com';
+
+const CHAT_TOOL = {
+  name: 'kyno_chat_response',
+  description: 'Réponse structurée du chat Kyno',
+  input_schema: {
+    type: 'object',
+    properties: {
+      reply: {
+        type: 'string',
+        description: 'Réponse au propriétaire, en texte naturel. **texte** pour le gras. Pas d\'emoji ni tiret cadratin.',
+      },
+      updates: {
+        type: 'object',
+        description: 'Champs confirmés à mettre à jour. Vide {} si rien ne change.',
+        properties: {
+          poids:                { type: 'number' },
+          poids_ideal:          { type: 'number' },
+          allergies:            { type: 'array', items: { type: 'string' }, description: 'Nouvelles allergies SEULEMENT' },
+          sensibilites:         { type: 'array', items: { type: 'string' } },
+          objectifs:            { type: 'array', items: { type: 'string' } },
+          activite:             { type: 'string' },
+          comportement:         { type: 'string' },
+          antecedents:          { type: 'string' },
+          score_sante:          { type: 'number' },
+          digestion:            { type: 'string', description: 'Exactement l\'un de : "Selles normales", "Selles molles", "Diarrhée", "Constipation", "Transit irrégulier"' },
+          maladies:             { type: 'array', items: { type: 'string' } },
+          traitements:          { type: 'string' },
+          reaction_statut:      { type: 'string' },
+          mode_alimentaire:     { type: 'string' },
+          reactions_allergiques:{ type: 'string' },
+        },
+      },
+      observations: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: { texte: { type: 'string' } },
+          required: ['texte'],
+        },
+        description: 'Observations informelles non confirmées sur l\'état du chien. [] si aucune.',
+      },
+      generer_menu: {
+        type: 'boolean',
+        description: 'true si génération de menu demandée ou déclenchée par les règles.',
+      },
+    },
+    required: ['reply', 'updates', 'observations', 'generer_menu'],
+  },
+};
 const {
   MSG_LIMIT_PREMIERS_JOURS,
   MSG_LIMIT_KYNO,
@@ -125,25 +174,13 @@ PROFIL COMPLET :
 - Saison actuelle : ${saison}
 
 ─────────────────────────────────────────────────
-FORMAT DE RÉPONSE OBLIGATOIRE — JSON STRICT
+CHAMPS MODIFIABLES dans updates (uniquement si valeur changée)
 ─────────────────────────────────────────────────
-Tu réponds TOUJOURS avec ce JSON exact, sans texte avant ni après, sans balises markdown :
-
-{
-  "reply": "ta réponse au propriétaire, en texte naturel. Utilise **texte** pour le gras.",
-  "updates": {
-    // Uniquement les champs CONFIRMÉS à mettre à jour, vide {} si rien ne change.
-    // Champs modifiables : poids (number), poids_ideal (number), allergies (array — nouvelles SEULEMENT),
-    // sensibilites (array), objectifs (array), activite (string), comportement (string), antecedents (string), score_sante (number),
-    // digestion (string — état court et neutre, sans temporalité : "Selles normales", "Selles molles", "Diarrhée", "Constipation")
-  },
-  "observations": [
-    // Observations informelles sur l'état de ${nom} mentionnées dans ce message du propriétaire.
-    // Ex: [{ "texte": "mange mieux depuis 3 jours" }, { "texte": "poils plus brillants" }]
-    // [] si aucune observation informelle dans ce message.
-  ],
-  "generer_menu": false
-}
+poids (number), poids_ideal (number), allergies (array — nouvelles SEULEMENT, sans répéter l'existant),
+sensibilites (array), objectifs (array), activite, comportement, antecedents (strings), score_sante (number),
+digestion (string — exactement parmi : "Selles normales", "Selles molles", "Diarrhée", "Constipation", "Transit irrégulier"),
+maladies (array), traitements, reaction_statut, mode_alimentaire, reactions_allergiques (strings).
+dans observations : [{texte: "..."}] pour les faits informels mentionnés par le propriétaire, non encore dans updates — [] si aucun.
 
 RÈGLES SUR observations :
 - Extrais les informations informelles sur l'état de ${nom} mentionnées par le propriétaire, sans confirmation formelle
@@ -192,8 +229,10 @@ FORMAT DU TEXTE dans le champ "reply" : pas d'emoji, pas de tiret cadratin, pas 
       },
       body: JSON.stringify({
         model: 'claude-sonnet-4-6',
-        max_tokens: 1200,
+        max_tokens: 2500,
         system: systemPrompt,
+        tools: [CHAT_TOOL],
+        tool_choice: { type: 'tool', name: 'kyno_chat_response' },
         messages: formattedMessages
       })
     });
@@ -204,19 +243,23 @@ FORMAT DU TEXTE dans le champ "reply" : pas d'emoji, pas de tiret cadratin, pas 
     }
 
     const claudeResult = await claudeRes.json();
-    let rawText = claudeResult.content[0].text.trim();
-    rawText = rawText.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```\s*$/i, '');
-    const first = rawText.indexOf('{');
-    const last  = rawText.lastIndexOf('}');
-    if (first > 0 || last < rawText.length - 1) rawText = rawText.slice(first, last + 1);
-
-    let parsed;
-    try {
-      parsed = JSON.parse(rawText);
-    } catch (e) {
-      console.error('Parsing JSON réponse chat échoué:', e.message);
-      return res.status(200).json({ success: true, reply: rawText, menuGenere: false });
+    const toolContent = claudeResult.content && claudeResult.content.find(
+      c => c.type === 'tool_use' && c.name === 'kyno_chat_response'
+    );
+    if (!toolContent || !toolContent.input) {
+      if (claudeResult.stop_reason === 'max_tokens') {
+        console.error('[chat] Réponse tronquée (max_tokens atteint)');
+      } else {
+        console.error('[chat] tool_use introuvable :', JSON.stringify(claudeResult.content));
+      }
+      return res.status(200).json({
+        success: true,
+        reply: "Je n'ai pas pu répondre, réessaie dans un instant.",
+        menuGenere: false,
+        parseError: true,
+      });
     }
+    const parsed = toolContent.input;
 
     const reply          = parsed.reply || '';
     const updates        = parsed.updates || {};

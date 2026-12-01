@@ -949,7 +949,6 @@ h2{font-family:var(--font-titre);font-weight:400;font-synthesis:none;font-size:c
           <span class="poids-ideal-line" id="poidsIdealLine2"></span>
         </div>
         <div class="weight-svg-wrap" id="weightSvgWrap2"></div>
-        <p class="sante-note">La courbe est mise à jour chaque semaine grâce au chat.</p>
       </div>
     </div>
     <!-- Carte Ce qu'on vise ensemble -->
@@ -1332,6 +1331,7 @@ function renderAll(p) {
   if (!Array.isArray(p.chat_history) || !p.chat_history.length) {
     addMessage('ia', `Salut ! Je suis là pour suivre ${nom} avec toi. Dis-moi comment elle va cette semaine : appétit, selles, énergie, poids, et je recalibre son plan en temps réel.`, true);
   }
+  setTimeout(animateBars, 60);
 }
 
 // ─── SLIDE 1 ───
@@ -2400,6 +2400,7 @@ async function handleSend() {
             renderSlide1(userProfile);
             renderSlide2(userProfile);
             renderSlide3(userProfile);
+            setTimeout(animateBars, 60);
           }
         }
         if (data.saveFailed) {

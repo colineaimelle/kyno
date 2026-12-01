@@ -21,6 +21,20 @@ const CHIEN_COLS_AUTORISE = new Set([
   'derniere_generation', 'chat_history', 'msg_count', 'msg_count_date',
 ]);
 
+const ETATS_DIGESTION = ['Selles normales', 'Selles molles', 'Diarrhée', 'Constipation', 'Transit irrégulier'];
+
+function normaliserDigestion(val) {
+  if (!val || typeof val !== 'string') return null;
+  const exact = ETATS_DIGESTION.find(e => e.toLowerCase() === val.trim().toLowerCase());
+  if (exact) return exact;
+  const v = val.toLowerCase();
+  if (/diarr/.test(v))                  return 'Diarrhée';
+  if (/constip/.test(v))                return 'Constipation';
+  if (/molle|mou\b|mous/.test(v))       return 'Selles molles';
+  if (/normal|régulier|stable/.test(v)) return 'Selles normales';
+  return 'Transit irrégulier';
+}
+
 /**
  * Construit le patch chien à partir des updates IA confirmées.
  * @param {object} updates  — champs confirmés par l'IA
@@ -63,6 +77,11 @@ function buildChienPatch(updates, profile, today) {
     patch.reactions_allergiques = JSON.stringify(patch.reactions_allergiques);
   }
 
+  // digestion → normalisation vers liste fermée (élimine la temporalité et les phrases longues)
+  if (patch.digestion != null) {
+    patch.digestion = normaliserDigestion(patch.digestion);
+  }
+
   // digestion_historique → appendre l'état daté (une entrée par jour max)
   if (patch.digestion != null) {
     const existingHist = Array.isArray(profile.digestion_historique) ? profile.digestion_historique : [];
@@ -81,4 +100,4 @@ function buildChienPatch(updates, profile, today) {
   return { chienPatch, ignoredFields };
 }
 
-module.exports = { buildChienPatch, CHIEN_COLS_AUTORISE };
+module.exports = { buildChienPatch, CHIEN_COLS_AUTORISE, normaliserDigestion };

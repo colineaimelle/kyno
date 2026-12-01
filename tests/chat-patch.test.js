@@ -3,7 +3,7 @@
 
 'use strict';
 
-const { buildChienPatch, CHIEN_COLS_AUTORISE } = require('../api/_lib/chatPatch');
+const { buildChienPatch, CHIEN_COLS_AUTORISE, normaliserDigestion } = require('../api/_lib/chatPatch');
 
 let passed = 0;
 let failed = 0;
@@ -42,7 +42,7 @@ console.log('1. Routage des champs');
   );
   assert(chienPatch.antecedents === 'fracture 2023', 'antecedents → chienPatch');
   assert(chienPatch.score_sante === 85, 'score_sante → chienPatch');
-  assert(chienPatch.digestion === 'selles normales', 'digestion → chienPatch');
+  assert(chienPatch.digestion === 'Selles normales', 'digestion → chienPatch (normalisé)');
 }
 
 // ── 2. Champ inconnu seul n'empêche pas les autres ───────────────────────────
@@ -127,11 +127,11 @@ console.log('\n4. digestion_historique');
     { digestion_historique: [] },
     '2026-11-30'
   );
-  assert(chienPatch.digestion === 'selles molles', 'digestion enregistrée');
+  assert(chienPatch.digestion === 'Selles molles', 'digestion normalisée en "Selles molles"');
   assert(Array.isArray(chienPatch.digestion_historique), 'digestion_historique est un tableau');
   assert(chienPatch.digestion_historique.length === 1, 'une entrée ajoutée');
   assert(chienPatch.digestion_historique[0].date === '2026-11-30', 'date correcte');
-  assert(chienPatch.digestion_historique[0].etat === 'selles molles', 'etat correct');
+  assert(chienPatch.digestion_historique[0].etat === 'Selles molles', 'etat normalisé dans historique');
 }
 {
   const existing = [
@@ -144,7 +144,7 @@ console.log('\n4. digestion_historique');
     '2026-11-30'
   );
   assert(chienPatch.digestion_historique.length === 2, 'dédoublonnage du même jour');
-  assert(chienPatch.digestion_historique.find(e => e.date === '2026-11-30').etat === 'normales', 'nouvelle valeur pour ce jour');
+  assert(chienPatch.digestion_historique.find(e => e.date === '2026-11-30').etat === 'Selles normales', 'nouvelle valeur normalisée pour ce jour');
 }
 
 // ── 5. objectifs array → JSON string ─────────────────────────────────────────
@@ -240,6 +240,24 @@ console.log('\n9. Colonnes jsonb/text précédemment manquantes');
   assert(chienPatch.mode_alimentaire === 'barf', 'mode_alimentaire (text) → chienPatch');
   assert(typeof chienPatch.alimentation_actuelle === 'object', 'alimentation_actuelle (jsonb) → chienPatch');
   assert(ignoredFields.length === 0, 'aucun champ ignoré pour ces 5 colonnes');
+}
+
+// ── 10. Normalisation digestion ───────────────────────────────────────────────
+console.log('\n10. normaliserDigestion');
+{
+  assert(normaliserDigestion('Selles normales') === 'Selles normales', 'valeur canonique → inchangée');
+  assert(normaliserDigestion('selles normales') === 'Selles normales', 'lowercase → capitalisé');
+  assert(normaliserDigestion('Selles molles') === 'Selles molles', 'Selles molles exact');
+  assert(normaliserDigestion('Diarrhée') === 'Diarrhée', 'Diarrhée exact');
+  assert(normaliserDigestion('Constipation') === 'Constipation', 'Constipation exact');
+  assert(normaliserDigestion('Transit irrégulier') === 'Transit irrégulier', 'Transit irrégulier exact');
+  assert(normaliserDigestion('diarrhée depuis hier') === 'Diarrhée', 'temporalité → Diarrhée');
+  assert(normaliserDigestion('constipé depuis 2 jours') === 'Constipation', 'constipé → Constipation');
+  assert(normaliserDigestion('des selles plutôt molles') === 'Selles molles', 'molle → Selles molles');
+  assert(normaliserDigestion('normale, rien à signaler') === 'Selles normales', 'normale → Selles normales');
+  assert(normaliserDigestion('selles molles puis constipation depuis hier, transit perturbé') === 'Constipation', 'phrase longue multi-états → premier match prioritaire');
+  assert(normaliserDigestion('transit un peu perturbé') === 'Transit irrégulier', 'perturbé sans mot-clé précis → Transit irrégulier');
+  assert(normaliserDigestion(null) === null, 'null → null');
 }
 
 // ── Résultat ─────────────────────────────────────────────────────────────────
