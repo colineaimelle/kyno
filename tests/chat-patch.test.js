@@ -169,8 +169,29 @@ console.log('\n7. Whitelist');
   assert(!CHIEN_COLS_AUTORISE.has(col), `${col} hors whitelist (verrouillé)`);
 });
 
-// ── 8. Les 5 colonnes précédemment exclues passent dans chienPatch ───────────
-console.log('\n8. Colonnes jsonb/text précédemment manquantes');
+// ── 8. reactions_allergiques (text) → toujours une chaîne ────────────────────
+console.log('\n8. reactions_allergiques (text)');
+{
+  const { chienPatch } = buildChienPatch(
+    { reactions_allergiques: 'rougeurs et vomissements après porc' },
+    {},
+    '2026-12-01'
+  );
+  assert(typeof chienPatch.reactions_allergiques === 'string', 'string → reste string');
+}
+{
+  const { chienPatch } = buildChienPatch(
+    { reactions_allergiques: ['rougeurs', 'vomissements'] },
+    {},
+    '2026-12-01'
+  );
+  assert(typeof chienPatch.reactions_allergiques === 'string', 'array → sérialisé en string');
+  const parsed = JSON.parse(chienPatch.reactions_allergiques);
+  assert(Array.isArray(parsed) && parsed[0] === 'rougeurs', 'contenu préservé après parse');
+}
+
+// ── 9. Les 5 colonnes précédemment exclues passent dans chienPatch ───────────
+console.log('\n9. Colonnes jsonb/text précédemment manquantes');
 {
   const { chienPatch, ignoredFields } = buildChienPatch(
     {

@@ -44,9 +44,12 @@ function buildChienPatch(updates, profile, today) {
     patch.poids_historique = [...without, { label: today, poids: updates.poids }];
   }
 
-  // objectifs → colonne text en base, sérialiser si array
+  // Colonnes text en base → sérialiser si l'IA envoie un array
   if (Array.isArray(patch.objectifs)) {
     patch.objectifs = JSON.stringify(patch.objectifs);
+  }
+  if (Array.isArray(patch.reactions_allergiques)) {
+    patch.reactions_allergiques = JSON.stringify(patch.reactions_allergiques);
   }
 
   // digestion_historique → appendre l'état daté (une entrée par jour max)
