@@ -1,4 +1,7 @@
 {
+  "scripts": {
+    "test": "node api/_lib/energie.test.js && node scripts/check-js-syntax.js"
+  },
   "dependencies": {
     "@vercel/functions": "^1.0.0"
   }

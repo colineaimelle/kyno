@@ -13,3 +13,6 @@ Thumbs.db
 # Éditeurs
 .vscode/
 *.swp
+
+# Prévisualisation régénération menus (fichier temporaire local)
+scripts/.regen-preview.json

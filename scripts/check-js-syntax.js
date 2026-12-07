@@ -1,6 +1,7 @@
 // scripts/check-js-syntax.js
-// Extrait les blocs <script> inline de toutes les pages .html et vérifie
-// leur syntaxe avec `node --check`. Sort avec code 1 si une erreur est trouvée.
+// 1. Vérifie la syntaxe de tous les fichiers .js (api/, scripts/).
+// 2. Extrait les blocs <script> inline des pages .html et les vérifie aussi.
+// Sort avec code 1 si une erreur est trouvée.
 //
 // Lancement :
 //   node scripts/check-js-syntax.js
@@ -14,13 +15,51 @@ const { execSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 
-// Pages à vérifier (exclure les maquettes et .bak)
+let totalBlocks = 0;
+let errors = 0;
+
+// ── Helper : exécute node --check sur un fichier, rapporte les erreurs ────────
+
+function checkFile(filePath, label) {
+  totalBlocks++;
+  try {
+    execSync(`node --check "${filePath}"`, { stdio: 'pipe' });
+  } catch (e) {
+    errors++;
+    const stderr = e.stderr ? e.stderr.toString().trim() : '';
+    // Sur macOS, os.tmpdir() peut retourner un chemin symlinké (/var/…) tandis que
+    // Node résout le chemin réel (/private/var/…). realpathSync garantit la correspondance.
+    let realPath = filePath;
+    try { realPath = fs.realpathSync(filePath); } catch {}
+    const msg = stderr.replace(realPath, label);
+    console.error(`ERREUR  ${label}`);
+    console.error(msg);
+    console.error('');
+  }
+}
+
+// ── 1. Fichiers .js directs ───────────────────────────────────────────────────
+
+const jsDirs = [
+  path.join(ROOT, 'api'),
+  path.join(ROOT, 'scripts'),
+];
+
+for (const dir of jsDirs) {
+  if (!fs.existsSync(dir)) continue;
+  const jsFiles = fs.readdirSync(dir)
+    .filter(f => f.endsWith('.js') && !f.endsWith('.test.js'))
+    .map(f => path.join(dir, f));
+  for (const file of jsFiles) {
+    checkFile(file, path.relative(ROOT, file));
+  }
+}
+
+// ── 2. Blocs <script> inline dans les .html ───────────────────────────────────
+
 const htmlFiles = fs.readdirSync(ROOT)
   .filter(f => f.endsWith('.html') && !f.startsWith('maquette-') && !f.endsWith('.bak'))
   .map(f => path.join(ROOT, f));
-
-let totalBlocks = 0;
-let errors = 0;
 
 for (const file of htmlFiles) {
   const content = fs.readFileSync(file, 'utf8');
@@ -35,29 +74,20 @@ for (const file of htmlFiles) {
     const js = match[1].trim();
     if (!js) continue;
     blockIndex++;
-    totalBlocks++;
 
-    // Écrit dans un fichier temporaire
     const tmp = path.join(os.tmpdir(), `kyno_syntax_${Date.now()}_${blockIndex}.js`);
     fs.writeFileSync(tmp, js, 'utf8');
-
     try {
-      execSync(`node --check "${tmp}"`, { stdio: 'pipe' });
-    } catch (e) {
-      errors++;
-      const stderr = e.stderr ? e.stderr.toString().trim() : '';
-      // Remplace le chemin temporaire par le nom du fichier source
-      const msg = stderr.replace(tmp, `${rel} (bloc ${blockIndex})`);
-      console.error(`ERREUR  ${rel} — bloc <script> n°${blockIndex}`);
-      console.error(msg);
-      console.error('');
+      checkFile(tmp, `${rel} (bloc ${blockIndex})`);
     } finally {
-      fs.unlinkSync(tmp);
+      try { fs.unlinkSync(tmp); } catch {}
     }
   }
 }
 
-console.log(`\n${totalBlocks} bloc(s) <script> vérifiés dans ${htmlFiles.length} fichier(s).`);
+// ── Résumé ───────────────────────────────────────────────────────────────────
+
+console.log(`\n${totalBlocks} fichier(s)/bloc(s) vérifiés.`);
 
 if (errors > 0) {
   console.error(`${errors} erreur(s) de syntaxe détectée(s). Corrige avant de pousser.\n`);

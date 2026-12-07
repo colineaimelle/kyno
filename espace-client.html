@@ -1491,16 +1491,16 @@ function renderApportsBar(p, containerId) {
   if (!el) return;
   var kcalJ  = p.kcal_jour_recette;
   var cibleJ = p.cible_kcal_jour;
-  var emptyClass = containerId === ‘macroList2’ ? ‘sante-note’ : ‘empty-note’;
+  var emptyClass = containerId === 'macroList2' ? 'sante-note' : 'empty-note';
   if (!kcalJ || !cibleJ) {
-    el.innerHTML = ‘<span class="’ + emptyClass + ‘">Les apports s\’afficheront dès le premier menu vérifié.</span>’;
+    el.innerHTML = '<span class="' + emptyClass + '">Les apports s\'afficheront dès le premier menu vérifié.</span>';
     return;
   }
   var pct = Math.min(100, Math.round((kcalJ / cibleJ) * 100));
-  el.innerHTML = ‘<div class="macro"><div class="macro-head"><span class="macro-name">Calories</span>’
-    + ‘<span class="macro-val"><b style="color:#FF5A3C">’ + kcalJ + ‘</b> / ‘ + cibleJ + ‘ kcal/j</span></div>’
-    + ‘<div class="macro-track"><div class="macro-fill" data-w="’ + pct + ‘" style="width:0;background:#FF5A3C"></div>’
-    + ‘<div class="macro-target" style="left:100%"></div></div></div>’;
+  el.innerHTML = '<div class="macro"><div class="macro-head"><span class="macro-name">Calories</span>'
+    + '<span class="macro-val"><b style="color:#FF5A3C">' + kcalJ + '</b> / ' + cibleJ + ' kcal/j</span></div>'
+    + '<div class="macro-track"><div class="macro-fill" data-w="' + pct + '" style="width:0;background:#FF5A3C"></div>'
+    + '<div class="macro-target" style="left:100%"></div></div></div>';
 }
 
 function renderSlide2(p) {
