@@ -2,6 +2,8 @@
 // Calcul du besoin énergétique journalier d'un chien (kcal/jour).
 // Formule validée par la nutritionniste — NRC 2006 / FEDIAF 2023.
 
+const { lireObjectifs } = require('./objectifs');
+
 function normaliser(s) {
   return (s || '').toLowerCase()
     .replace(/œ/g, 'oe').replace(/æ/g, 'ae')
@@ -77,7 +79,7 @@ function besoinKcalJour(chien) {
 
   if (ageEnAns(age) >= seuilSenior(poidsCalc)) coeff *= 0.90;
 
-  const objectifs = Array.isArray(chien.objectifs) ? chien.objectifs.map(normaliser) : [];
+  const objectifs = lireObjectifs(chien.objectifs).map(normaliser);
   const hasObj = kw => objectifs.some(o => o.includes(kw));
 
   if (hasObj('prise de masse') || hasObj('sport')) coeff *= 1.10;

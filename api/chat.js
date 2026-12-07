@@ -6,6 +6,7 @@
 const { getSaison, buildEmailMenuHtml } = require('./_lib/menuGen');
 const { genererMenuFoyer }             = require('./_lib/genererMenuChien');
 const { buildChienPatch }              = require('./_lib/chatPatch');
+const { lireObjectifs }                = require('./_lib/objectifs');
 
 const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'colinemngl@gmail.com';
 
@@ -139,9 +140,7 @@ module.exports = async function handler(req, res) {
     const sexe      = (profile.sexe || '').toLowerCase();
     const estFemelle = sexe.includes('femelle');
     const allergies  = Array.isArray(profile.allergies) ? profile.allergies : [];
-    const objectifsStr = Array.isArray(profile.objectifs)
-      ? profile.objectifs.join(', ')
-      : (typeof profile.objectifs === 'string' ? profile.objectifs : 'non renseignés');
+    const objectifsStr = lireObjectifs(profile.objectifs).join(', ') || 'non renseignés';
 
     const recettesActuelles = Array.isArray(profile.recettes) && profile.recettes.length > 0
       ? profile.recettes.map(r => `- ${r.moment} : ${r.titre} (${r.ration}g/repas)`).join('\n')

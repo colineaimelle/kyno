@@ -115,7 +115,7 @@ async function saveChienToSupabase(email, data, ordre) {
     reaction_statut:       data.reactionStatut || null,
     mode_alimentaire:      data.modeAlimentaire || null,
     alimentation_actuelle: alimentation,
-    objectifs,
+    objectifs:             JSON.stringify(objectifs),
     ordre,
     actif: true,
   };

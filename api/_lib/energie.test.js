@@ -3,6 +3,7 @@
 
 const { besoinKcalJour } = require('./energie');
 const { kcalPour100g, kcalTotale, TABLE_RAW } = require('./calories');
+const { lireObjectifs } = require('./objectifs');
 
 let passed = 0, failed = 0;
 
@@ -146,6 +147,68 @@ console.log('\n=== Tests energie.js ===\n');
   console.warn = origWarn;
   assert(warns.length >= 1 && warns[0].includes('turbo-actif'), 'activité inconnue → console.warn émis');
   assert(typeof kcal === 'number' && kcal > 0, 'activité inconnue → fallback 1,6, résultat numérique');
+}
+
+// ── lireObjectifs ──────────────────────────────────────────────────────────────
+console.log('\n=== Tests lireObjectifs ===\n');
+
+{
+  const r = lireObjectifs(['perte de poids', 'digestion']);
+  assert(Array.isArray(r) && r[0] === 'perte de poids' && r[1] === 'digestion',
+    'tableau de chaînes → retourné tel quel');
+}
+{
+  const r = lireObjectifs('["perte de poids","digestion"]');
+  assert(Array.isArray(r) && r[0] === 'perte de poids' && r[1] === 'digestion',
+    'chaîne JSON tableau → parsée correctement');
+}
+{
+  const r = lireObjectifs('[{"nom":"perte de poids","progress":0},{"nom":"digestion","progress":0}]');
+  assert(Array.isArray(r) && r[0] === 'perte de poids' && r[1] === 'digestion',
+    'chaîne JSON objets {nom} → extrait .nom');
+}
+{
+  const r = lireObjectifs('perte de poids, digestion');
+  assert(Array.isArray(r) && r[0] === 'perte de poids' && r[1] === 'digestion',
+    'texte CSV → split correctement');
+}
+{
+  const r = lireObjectifs(null);
+  assert(Array.isArray(r) && r.length === 0, 'null → tableau vide');
+}
+{
+  const r = lireObjectifs(undefined);
+  assert(Array.isArray(r) && r.length === 0, 'undefined → tableau vide');
+}
+{
+  const r = lireObjectifs('');
+  assert(Array.isArray(r) && r.length === 0, 'chaîne vide → tableau vide');
+}
+
+// Vérification que besoinKcalJour produit la même cible kcal quel que soit le format d'objectifs
+{
+  const base = { poids: 12, poids_ideal: 10, age: '3 à 7 ans', sexe: 'femelle stérilisée', activite: 'modéré' };
+  const kcalArr  = besoinKcalJour({ ...base, objectifs: ['perte de poids'] });
+  const kcalJson = besoinKcalJour({ ...base, objectifs: '["perte de poids"]' });
+  const kcalObj  = besoinKcalJour({ ...base, objectifs: '[{"nom":"perte de poids","progress":0}]' });
+  const kcalCsv  = besoinKcalJour({ ...base, objectifs: 'perte de poids' });
+  assert(kcalArr === kcalJson && kcalJson === kcalObj && kcalObj === kcalCsv,
+    `perte de poids : même cible kcal (${kcalArr}) pour tableau, JSON, objet, CSV`);
+}
+{
+  const base = { poids: 10, age: '3 à 7 ans', sexe: 'mâle entier', activite: 'actif' };
+  const kcalRef  = besoinKcalJour({ ...base, objectifs: [] });
+  const kcalArr  = besoinKcalJour({ ...base, objectifs: ['prise de masse'] });
+  const kcalJson = besoinKcalJour({ ...base, objectifs: '["prise de masse"]' });
+  assert(kcalArr === kcalJson, `prise de masse : JSON = tableau (${kcalArr} kcal)`);
+  assert(kcalArr > kcalRef, `prise de masse augmente la cible vs entretien (${kcalRef} → ${kcalArr})`);
+}
+{
+  const base = { poids: 12, poids_ideal: 10, age: '3 à 7 ans', sexe: 'femelle stérilisée', activite: 'modéré' };
+  const kcalPerte     = besoinKcalJour({ ...base, objectifs: ['perte de poids'] });
+  const kcalEntretien = besoinKcalJour({ ...base, objectifs: [] });
+  assert(kcalPerte < kcalEntretien,
+    `perte de poids (${kcalPerte}) < entretien (${kcalEntretien}) pour chien en surpoids avec poids_ideal`);
 }
 
 // ── calories.js ────────────────────────────────────────────────────────────────

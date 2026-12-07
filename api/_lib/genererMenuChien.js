@@ -19,6 +19,7 @@ const { getSaison, buildMultiDogMenuPrompt, ajusterRations } = require('./menuGe
 const { besoinKcalJour } = require('./energie');
 const { verifierMenu }   = require('./verifierMenu');
 const { kcalTotale }     = require('./calories');
+const { lireObjectifs }  = require('./objectifs');
 
 const MAX_TOKENS = 8000;
 
@@ -135,7 +136,7 @@ async function envoyerCopieColine(chien, mc, ciblesKcal) {
       subject: `Copie — 1er menu : ${nom}`,
       htmlContent: `<h2>Premier menu généré pour ${nom}</h2>
 <p><b>Race :</b> ${chien.race||'?'} · <b>Poids :</b> ${chien.poids||'?'} kg · <b>Âge :</b> ${chien.age||'?'}</p>
-<p><b>Objectifs :</b> ${(Array.isArray(chien.objectifs)?chien.objectifs:[]).join(', ')||'—'}</p>
+<p><b>Objectifs :</b> ${lireObjectifs(chien.objectifs).join(', ')||'—'}</p>
 <p><b>Allergies :</b> ${(Array.isArray(chien.allergies)?chien.allergies:[]).join(', ')||'aucune'}</p>
 <p><b>Cible kcal :</b> ${cible} kcal/jour</p>
 <h3>Recette : ${rec.titre||'—'}</h3>

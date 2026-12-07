@@ -2299,9 +2299,9 @@ async function saveObjectives() {
   try {
     if (sb && currentUser) {
       if (currentChienId) {
-        await sb.from('chien').update({ objectifs: userProfile.objectifs }).eq('id', currentChienId);
+        await sb.from('chien').update({ objectifs: JSON.stringify(selectedObjectives) }).eq('id', currentChienId);
       } else {
-        await sb.from('user').update({ objectifs: userProfile.objectifs }).eq('email', currentUser.email);
+        await sb.from('user').update({ objectifs: JSON.stringify(selectedObjectives) }).eq('email', currentUser.email);
       }
     }
   } catch (e) { console.warn(e); }
