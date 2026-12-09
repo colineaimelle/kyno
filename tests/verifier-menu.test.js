@@ -227,6 +227,144 @@ test('Épagneul recette à 138 % de la cible (refusée — calories trop hautes)
   assert(raisons.some(r => r.includes('Calories')), `Raison calorie manquante: ${raisons.join('; ')}`);
 });
 
+// ── Contrôles race / vocabulaire ─────────────────────────────────────────────
+
+function buildMcRace({ chien_id, ings, titre = '', note = '', pourquoi = '', batchSpecial = '' }) {
+  return {
+    chien_id,
+    recette: {
+      titre,
+      note,
+      pourquoi,
+      ingredients: ings.map(([name]) => ({ name, qty: '10 g' })),
+    },
+    ingredients_grammes_crus: ings.map(([name, qty]) => ({ name, qty_g_jour: qty })),
+    batch_special: batchSpecial,
+    apports: [],
+  };
+}
+
+// ── Labrador (race cuivre) ───────────────────────────────────────────────────
+console.log('\n── Labrador race cuivre — foie interdit ──');
+
+const labrador   = { id: 'lab1', race: 'labrador', poids: 25, allergies: [] };
+const ciblesLab  = { lab1: 1100 };
+
+test('Labrador sans foie (recette acceptée)', () => {
+  // 490×125/100 + 120×86/100 + 50×16/100 + 15×900/100 = 612.5+103.2+8+135 = 858.7 — pas la cible kcal mais test race
+  const mc = buildMcRace({
+    chien_id: 'lab1',
+    ings: [
+      ['bœuf maigre',    490],
+      ['patate douce',   120],
+      ['courgette',       50],
+      ['huile de colza',  15],
+      ['CMV adulte',       5],
+    ],
+  });
+  const { raisons } = verifierMenu(mc, labrador, ciblesLab, 7);
+  assert(!raisons.some(r => r.includes('Cuivre')), `Raison cuivre inattendue: ${raisons.join('; ')}`);
+});
+
+test('Labrador avec foie de bœuf (refusé — cuivre)', () => {
+  const mc = buildMcRace({
+    chien_id: 'lab1',
+    ings: [
+      ['foie de bœuf',   100],
+      ['patate douce',   120],
+      ['courgette',       50],
+      ['huile de colza',  15],
+      ['CMV adulte',       5],
+    ],
+  });
+  const { ok, raisons } = verifierMenu(mc, labrador, ciblesLab, 7);
+  assert(!ok, 'Attendu ECHEC mais vérification passée');
+  assert(raisons.some(r => r.includes('Cuivre') && r.includes('foie')),
+    `Raison cuivre/foie manquante: ${raisons.join('; ')}`);
+});
+
+test('Labrador avec cœur de bœuf (autorisé — pas un foie)', () => {
+  const mc = buildMcRace({
+    chien_id: 'lab1',
+    ings: [
+      ['cœur de bœuf',  200],
+      ['patate douce',  120],
+      ['courgette',      50],
+      ['huile de colza', 15],
+      ['CMV adulte',      5],
+    ],
+  });
+  const { raisons } = verifierMenu(mc, labrador, ciblesLab, 7);
+  assert(!raisons.some(r => r.includes('Cuivre')), `Cœur refusé à tort: ${raisons.join('; ')}`);
+});
+
+// ── Setter irlandais (race gluten) ───────────────────────────────────────────
+console.log('\n── Setter irlandais race gluten ──');
+
+const setter   = { id: 'set1', race: 'setter irlandais', poids: 25, allergies: [] };
+const ciblesSet = { set1: 1100 };
+
+test('Setter irlandais avec avoine (refusé — gluten)', () => {
+  const mc = buildMcRace({
+    chien_id: 'set1',
+    ings: [
+      ['agneau',          400],
+      ['flocons d\'avoine', 80],
+      ['carotte',          80],
+      ['huile de colza',   15],
+      ['CMV adulte',        5],
+    ],
+  });
+  const { ok, raisons } = verifierMenu(mc, setter, ciblesSet, 10);
+  assert(!ok, 'Attendu ECHEC mais vérification passée');
+  assert(raisons.some(r => r.includes('Gluten') && r.includes('avoine')),
+    `Raison gluten/avoine manquante: ${raisons.join('; ')}`);
+});
+
+// ── Vocabulaire interdit ──────────────────────────────────────────────────────
+console.log('\n── Vocabulaire interdit dans les textes ──');
+
+const chienBase  = { id: 'voc1', poids: 15, allergies: [] };
+const ciblesVoc  = {};
+
+test('Recette avec "naturopathie" dans le titre (refusée)', () => {
+  const mc = {
+    chien_id: 'voc1',
+    recette: {
+      titre: 'Menu naturopathie pour Max',
+      note: '',
+      pourquoi: '',
+      ingredients: [],
+    },
+    ingredients_grammes_crus: [],
+    batch_special: '',
+    apports: [],
+  };
+  const { ok, raisons } = verifierMenu(mc, chienBase, ciblesVoc, 7);
+  assert(!ok, 'Attendu ECHEC mais vérification passée');
+  assert(raisons.some(r => r.includes('naturopathie')),
+    `Raison vocabulaire manquante: ${raisons.join('; ')}`);
+});
+
+test('Recette avec "soigner" dans la note (refusée)', () => {
+  const mc = {
+    chien_id: 'voc1',
+    recette: {
+      titre: 'Menu printemps',
+      note: 'Ce menu va soigner les articulations de Max.',
+      pourquoi: '',
+      ingredients: [],
+    },
+    ingredients_grammes_crus: [],
+    batch_special: '',
+    apports: [],
+  };
+  const { ok, raisons } = verifierMenu(mc, chienBase, ciblesVoc, 7);
+  assert(!ok, 'Attendu ECHEC mais vérification passée');
+  assert(raisons.some(r => r.includes('soigner')),
+    `Raison vocabulaire manquante: ${raisons.join('; ')}`);
+});
+
 // ── Résultats ────────────────────────────────────────────────────────────────
 console.log(`\n${'─'.repeat(50)}`);
 console.log(`Résultat : ${passed} OK, ${failed} ÉCHEC`);

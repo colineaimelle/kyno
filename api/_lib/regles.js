@@ -315,10 +315,12 @@ const REGLES = [
   {
     id: 'race-cuivre',
     declencheur: { type: 'race', races: RACES_CUIVRE },
-    consigneMenu: 'Foie et abats très limités',
+    // Ciqual 2020 : foie de bœuf ~14 mg Cu/100 g ; rognon ~0,4 mg ; cœur ~0,3 mg.
+    // Seul le foie dépasse significativement le seuil pour les races sensibles.
+    consigneMenu: "Aucun foie quelle que soit l'espèce (bœuf, veau, agneau, volaille, porc) — teneur en cuivre élevée. Cœur et rognons autorisés.",
     conseilProprietaire: "Bilan hépatique si fatigue ou perte d'appétit",
     preuve: 'etabli',
-    controle: { type: 'cuivre', seuil_abats_g_par_1000g: 30 },
+    controle: { type: 'cuivre', interdire_foie: true },
   },
   {
     id: 'race-urate',

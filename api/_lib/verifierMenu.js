@@ -6,6 +6,10 @@ const { kcalTotale } = require('./calories');
 const { getTermesExclus, detecterTermeInterdit } = require('./allergenes');
 const { legumeFraisHorsSaison, estInterditAbsolu } = require('./saisons');
 const {
+  matchRace, reglesPourChien,
+  RACES_CUIVRE, RACES_OXALATE, RACES_GLUTEN, RACES_COEUR_TAURINE,
+} = require('./regles');
+const {
   TOLERANCE_KCAL_PCT,
   RATION_G_PAR_KG_MIN,
   RATION_G_PAR_KG_MAX,
@@ -139,6 +143,131 @@ function verifierMenu(mc, chien, ciblesKcal, mois) {
         vuHorsSaison.add(hs);
         raisons.push(`légume hors saison : ${hs}`);
       }
+    }
+  }
+
+  // ── Helpers locaux ────────────────────────────────────────────────────────
+  const race = chien.race || '';
+
+  function _n(s) {
+    return (s || '').toLowerCase()
+      .replace(/œ/g, 'oe').replace(/æ/g, 'ae')
+      .normalize('NFD').replace(/[̀-ͯ]/g, '')
+      .replace(/['']/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  // Noms de tous les ingrédients (recette + ings_crus), dédoublonnés
+  const tousNomsIng = [...new Set([
+    ...(mc.recette?.ingredients || []).map(i => i.name || ''),
+    ...(Array.isArray(mc.ingredients_grammes_crus) ? mc.ingredients_grammes_crus.map(i => i.name || '') : []),
+  ])].filter(Boolean);
+
+  // ── 11. Cuivre : aucun foie (Ciqual 2020 — foie bœuf ~14 mg Cu/100 g) ────────
+  if (race && matchRace(race, RACES_CUIVRE)) {
+    const foieTrouve = tousNomsIng.find(n => /\bfoie\b/i.test(n));
+    if (foieTrouve) {
+      raisons.push(`Cuivre : foie exclu pour cette race (${foieTrouve})`);
+    }
+  }
+
+  // ── 12. Oxalate : ni épinards ni betterave ────────────────────────────────────
+  if (race && matchRace(race, RACES_OXALATE)) {
+    const vuOx = new Set();
+    for (const n of tousNomsIng) {
+      const nn = _n(n);
+      if (nn.includes('epinard') && !vuOx.has('epinard')) {
+        vuOx.add('epinard');
+        raisons.push(`Oxalate : épinards exclus pour cette race (${n})`);
+      }
+      if (nn.includes('betterave') && !vuOx.has('betterave')) {
+        vuOx.add('betterave');
+        raisons.push(`Oxalate : betterave exclue pour cette race (${n})`);
+      }
+    }
+  }
+
+  // ── 13. Gluten : ni blé, ni pâtes, ni avoine ─────────────────────────────────
+  if (race && matchRace(race, RACES_GLUTEN)) {
+    const vuGl = new Set();
+    const MOTS_GLUTEN = [
+      { mot: 'ble', label: 'blé' },
+      { mot: 'epeautre', label: 'épeautre' },
+      { mot: 'pate', label: 'pâtes' },
+      { mot: 'nouille', label: 'pâtes/nouilles' },
+      { mot: 'avoine', label: 'avoine' },
+      { mot: 'farine de', label: 'farine de blé' },
+    ];
+    for (const n of tousNomsIng) {
+      const nn = _n(n);
+      for (const { mot, label } of MOTS_GLUTEN) {
+        if (nn.includes(mot) && !vuGl.has(mot)) {
+          vuGl.add(mot);
+          raisons.push(`Gluten : ${label} exclu(e) pour cette race (${n})`);
+        }
+      }
+    }
+  }
+
+  // ── 14. Taurine : aucune légumineuse en base de ration ────────────────────────
+  if (race && matchRace(race, RACES_COEUR_TAURINE)) {
+    const LEGUMINEUSES = ['lentille', 'pois chiche', 'feverole', 'soja', 'tofu', 'lupins'];
+    const vuTau = new Set();
+    for (const n of tousNomsIng) {
+      const nn = _n(n);
+      for (const l of LEGUMINEUSES) {
+        if (nn.includes(l) && !vuTau.has(l)) {
+          vuTau.add(l);
+          raisons.push(`Taurine : légumineuse exclue pour cette race (${n})`);
+        }
+      }
+    }
+  }
+
+  // ── 15. Oméga-3 requis par les règles actives ─────────────────────────────────
+  {
+    const dateRef = new Date(2020, moisActuel - 1, 1);
+    const reglesActives = reglesPourChien(chien, dateRef);
+    if (reglesActives.some(r => r.controle && r.controle.requiert_omega3)) {
+      const SOURCES = ['saumon', 'maquereau', 'sardine', 'anchois', 'truite', 'hareng', 'merlan',
+        'huile de poisson', 'lin', 'algue'];
+      const hasOmega3 = tousNomsIng.some(n => SOURCES.some(s => _n(n).includes(s)));
+      if (!hasOmega3) {
+        raisons.push("Oméga-3 requis par les règles actives : aucune source trouvée (huile de poisson, d'algues, saumon, lin…)");
+      }
+    }
+  }
+
+  // ── 16. Plantes bloquées si traitement ou maladie en cours ───────────────────
+  const traitementActif = !!((chien.traitements || '').trim()) && _n(chien.traitements || '') !== 'aucun';
+  const maladieActive   = Array.isArray(chien.maladies) && chien.maladies.length > 0;
+  if (traitementActif || maladieActive) {
+    const PLANTES = ['curcuma', 'gingembre', 'persil'];
+    for (const n of tousNomsIng) {
+      const nn = _n(n);
+      for (const plante of PLANTES) {
+        if (nn.includes(plante)) {
+          raisons.push(`Plante interdite (traitement/maladie en cours) : ${n}`);
+          break;
+        }
+      }
+    }
+  }
+
+  // ── 17. Vocabulaire interdit dans les textes générés ─────────────────────────
+  const VOCAB_INTERDIT = ['naturopathie', 'soigner', 'guerir', 'guerison'];
+  const textesLibres = [
+    mc.recette?.titre   || '',
+    mc.recette?.note    || '',
+    mc.recette?.pourquoi || '',
+    mc.batch_special    || '',
+    ...(Array.isArray(mc.score_bullets) ? mc.score_bullets.map(b => b.text || '') : []),
+  ];
+  for (const mot of VOCAB_INTERDIT) {
+    if (textesLibres.some(t => _n(t).includes(mot))) {
+      raisons.push(`Vocabulaire interdit dans les textes générés : "${mot}"`);
+      break;
     }
   }
 
