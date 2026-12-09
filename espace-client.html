@@ -1134,9 +1134,11 @@ h2{font-family:var(--font-titre);font-weight:400;font-synthesis:none;font-size:c
 const SUPABASE_URL = 'https://peexewhsnewjkpyhzuen.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_diGOGSUwIR3dHuLUcsni0g_XbfDdbo9';
 
-// ⚠ PRODUCTION : passer à true pour rediriger vers acces.html sans session.
-//    false = mode démo (profil Viva) pour visualiser le design.
-const REQUIRE_AUTH = false;
+function isLocalhost() {
+  return location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+}
+
+let _loadingDone = false; // quand true, le finally ne cache plus le loadingScreen
 
 let sb = null;
 try { sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY); } catch (e) { console.warn('Supabase indisponible', e); }
@@ -1275,8 +1277,21 @@ const DEMO_PROFILE = {
     } catch (e) { console.warn('Auth/profil:', e); }
 
     if (!profile) {
-      if (REQUIRE_AUTH) { window.location.href = 'acces.html'; return; }
-      profile = DEMO_PROFILE;
+      if (isLocalhost()) {
+        profile = DEMO_PROFILE;
+      } else {
+        const _p = new URLSearchParams({ msg: 'Ta session a expiré, reconnecte-toi avec ton e-mail.' });
+        window.location.href = 'acces.html?' + _p.toString();
+        _loadingDone = true;
+        return;
+      }
+    }
+
+    // Session valide mais aucun chien actif
+    if (currentUser && chiens.length === 0) {
+      _showNoDogState();
+      _loadingDone = true;
+      return;
     }
 
     userProfile = profile;
@@ -1300,7 +1315,7 @@ const DEMO_PROFILE = {
     var txt = document.querySelector('#loadingScreen .loading-txt');
     if (txt) txt.textContent = 'Une erreur est survenue. Recharge la page ou contacte bonjour@monkyno.fr.';
   } finally {
-    document.getElementById('loadingScreen').style.display = 'none';
+    if (!_loadingDone) document.getElementById('loadingScreen').style.display = 'none';
   }
 })();
 
@@ -1791,7 +1806,7 @@ function renderMenuCard(p) {
         '<div class="menu-pending">' +
         '<div class="menu-pending-title">Le premier menu de ' + esc(nom) + ' est en préparation.</div>' +
         '<div class="menu-pending-sub">Génère-le maintenant ou attends le prochain envoi automatique.</div>' +
-        '<button class="btn-prepare-menu" onclick="generateMenuPourChien(' + JSON.stringify(cid).replace(/"/g, '&quot;') + ')">Préparer son menu maintenant</button>' +
+        (cid ? '<button class="btn-prepare-menu" onclick="generateMenuPourChien(' + JSON.stringify(cid).replace(/"/g, '&quot;') + ')">Préparer son menu maintenant</button>' : '') +
         '</div>';
     }
   }
@@ -1957,6 +1972,17 @@ function renderPastWeeks(p) {
   }).join('') : '<span class="empty-note">Aucun menu précédent pour le moment.</span>';
 }
 function reviewWeek(label) { toggleChat(true); addMessage('user', `Je veux revoir le menu : ${label}`); setTimeout(() => addMessage('ia', `Bien sûr ! Je te renvoie le détail du menu « ${label} » par email tout de suite. Tu veux que je le réutilise cette semaine ?`), 700); }
+
+function _showNoDogState() {
+  const ls = document.getElementById('loadingScreen');
+  const spinner = ls.querySelector('.loading-spinner');
+  if (spinner) spinner.style.display = 'none';
+  ls.querySelector('.loading-txt').innerHTML =
+    '<div style="text-align:center;max-width:300px;line-height:1.6;">' +
+    '<div style="font-size:17px;margin-bottom:20px;">Aucun chien n\'est encore associé à ton compte.</div>' +
+    '<a href="quiz.html" style="display:inline-block;background:#E5432F;color:#FFF4E0;padding:12px 24px;border-radius:999px;border:3px solid #451A36;font-weight:700;font-size:15px;text-decoration:none;">Ajouter mon chien</a>' +
+    '</div>';
+}
 
 
 // ═══════════════════════════════════════════════════════════
@@ -2166,7 +2192,7 @@ async function confirmRemoveDog() {
     } else {
       currentChienId = null;
       currentChien = null;
-      userProfile = foyer || DEMO_PROFILE;
+      userProfile = foyer || {};
       buildDogSelector();
       renderAll(userProfile);
       loadChatHistory();

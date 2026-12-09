@@ -387,6 +387,9 @@ body{
     document.getElementById('accessBtn').disabled = true;
   }
 
+  const _msgParam = params.get('msg');
+  if (_msgParam) showError(_msgParam);
+
   document.addEventListener('keydown', function(e) {
     if (e.key === 'Enter' && !document.getElementById('accessBtn').disabled && document.getElementById('accessState').style.display !== 'none') {
       handleAccess();
