@@ -4,6 +4,7 @@
 
 const { waitUntil } = require('@vercel/functions');
 const { besoinKcalJour } = require('./_lib/energie');
+const { reglesPourChien } = require('./_lib/regles');
 
 const SITE_URL = process.env.SITE_URL || (process.env.VERCEL_URL ? 'https://' + process.env.VERCEL_URL : 'https://kyno.fr');
 const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'colinemngl@gmail.com';
@@ -155,7 +156,30 @@ function buildRapportPrompt(data, saison, pm, besoin) {
 
   const nom = data.prenom || 'ton chien';
 
+  // Construire le profil chien pour reglesPourChien (compatible avec les champs Supabase)
+  const profilChien = {
+    race:         data.race || '',
+    poids:        data.poids || null,
+    age:          data.age || '',
+    sexe:         data.sexe || '',
+    comportement: comportement.join(', '),
+    sensibilites: tracas,
+    digestion:    null,
+    allergies:    intolerances,
+    maladies,
+    traitements:  traitements !== 'aucun' ? traitements : '',
+    objectifs,
+    observations: [],
+  };
+  const regles = reglesPourChien(profilChien, new Date());
+  const consignesMenu = regles.filter(r => r.consigneMenu).map(r => `  - ${r.consigneMenu}`).join('\n');
+  const conseils = regles
+    .filter(r => r.conseilProprietaire)
+    .map(r => r.conseilProprietaire)
+    .filter((v, i, a) => a.indexOf(v) === i);
+
   return `Tu es Kyno, expert en nutrition canine individualisée basé sur les références NRC 2006 et FEDIAF 2023. Ton ton est chaleureux, expert et direct. Tu tutoies le propriétaire et parles du chien par son prénom "${nom}". Tu ne donnes JAMAIS de quantités en grammes dans ce rapport — uniquement dans le menu séparé.
+N'utilise jamais le mot « naturopathie ». Dis « au rythme des saisons et de son caractère », « des aliments choisis pour lui ». Pour les bénéfices : « soutenir », « favoriser », « accompagner » — jamais « soigner », « guérir », « prévenir la maladie ». Si un symptôme dure (selles anormales > 48 h, vomissements répétés, démangeaisons persistantes) : renvoie vers le vétérinaire.
 
 ## PROFIL DE ${nom.toUpperCase()}
 - Prénom : ${nom}
@@ -191,30 +215,15 @@ ${besoin
   : `Calcule le BEE de ${nom} : RER = 70 × ${data.poids || '?'}^0,75, puis applique le coefficient selon l'activité (${data.activite || 'modéré'}).`}
 Explique ce chiffre simplement au propriétaire. Ne donne pas de quantités en grammes ici.
 
-## PRÉDISPOSITIONS RACIALES
-Identifie les alertes pour "${data.race || 'cette race'}" parmi : DCM/taurine, cuivre, MDR1, obésité, EPI, brachycéphales, épagneul breton (articulations, tendons).
-Si aucune prédisposition connue, ne pas inventer.
+## AJUSTEMENTS NUTRITIONNELS POUR ${nom.toUpperCase()}
+${consignesMenu || '(aucun ajustement spécifique)'}
 
-## AJUSTEMENT SAISONNIER — ${saison.toUpperCase()}
-${saison === 'Printemps' ? 'Mue intense : renforcer oméga-3, zinc, biotine. Aliments de saison.' : ''}
-${saison === 'Été' ? 'Hydratation prioritaire. Repas aux heures fraîches. Aliments frais et humides.' : ''}
-${saison === 'Automne' ? 'Renforcement immunitaire : zinc, oméga-3, probiotiques.' : ''}
-${saison === 'Hiver' ? "Adapter les apports caloriques selon l'activité et l'environnement." : ''}
+## CONSEILS AU PROPRIÉTAIRE
+${conseils.length > 0 ? conseils.map(c => `  - ${c}`).join('\n') : '(aucun conseil spécifique)'}
 
 ## COMPLÉMENTS PRIORITAIRES
 Les 3-5 compléments clés avec dosages selon le poids métabolique (${pm} kg PM).
 Rappel : oméga-3 + vitamine E ensemble, CMV obligatoire en ration ménagère.
-${tracas.includes('otites') ? `Otites signalées : envisager réduction des sources d'intolérance et apport d'oméga-3.` : ''}
-${tracas.includes('selles molles') || tracas.includes('vomissements') ? `Troubles digestifs signalés : adapter les fibres et les sources protéiques.` : ''}
-${tracas.includes('pelage terne') || tracas.includes('chute de poils excessive') ? `Problème de pelage signalé : renforcer les apports en oméga-3 et zinc.` : ''}
-${tracas.includes('peau irritée') || tracas.includes('démangeaisons') ? `Peau irritée / démangeaisons : surveiller les intolérances et apporter des acides gras essentiels.` : ''}
-
-## LIENS NUTRITION / COMPORTEMENT
-${comportement.length > 0 ? `
-Comportements signalés : ${comportement.join(', ')}.
-Analyse les liens possibles avec l'alimentation (manque de tryptophane, excès de sucres rapides, carence en magnésium…).
-Sois concret et pratique.
-` : 'Le comportement de ce chien ne nécessite pas d\'ajustements nutritionnels spécifiques.'}
 
 ## ALERTES
 - Aliments interdits : raisin, oignon/ail/poireau, chocolat, xylitol, os cuits, avocat, macadamia
@@ -228,14 +237,12 @@ Structure :
 2. Résumé du profil en 3-4 lignes percutantes
 3. BEE calculé et expliqué simplement (sans grammes)
 4. Ce qui manque dans son alimentation actuelle (${alimentation.join(', ') || 'non renseigné'})
-5. Besoins nutritionnels spécifiques (sans grammes)
-6. Alertes raciales si pertinent pour ${data.race || 'cette race'}
-7. Ajustement saisonnier ${saison}
-8. Liens nutrition/comportement si pertinent
-9. Compléments prioritaires avec dosages
-10. Aliments à éviter absolument
-11. Ce que ça va changer en 4-6 semaines
-12. Phrase finale : "Ton menu de la semaine t'attend dans ton espace Kyno."
+5. Ajustements nutritionnels spécifiques au profil (d'après la section ci-dessus)
+6. Conseils pratiques au propriétaire
+7. Compléments prioritaires avec dosages
+8. Aliments à éviter absolument
+9. Ce que ça va changer en 4-6 semaines
+10. Phrase finale : "Ton menu de la semaine t'attend dans ton espace Kyno."
 
 Note légale : Ce rapport est éducatif et ne remplace pas un avis vétérinaire.`;
 }
