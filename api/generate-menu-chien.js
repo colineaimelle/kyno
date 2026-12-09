@@ -8,10 +8,11 @@
 // §4 — Pour les chiens en échec, l'ancienne recette est re-vérifiée et préservée
 // (recette_verifiee = true si elle passe) : un menu existant n'est jamais effacé.
 
-const { waitUntil }      = require('@vercel/functions');
-const { genererMenuFoyer } = require('./_lib/genererMenuChien');
-const { verifierMenu }   = require('./_lib/verifierMenu');
-const { besoinKcalJour } = require('./_lib/energie');
+const { waitUntil }          = require('@vercel/functions');
+const { genererMenuFoyer }   = require('./_lib/genererMenuChien');
+const { verifierMenu }       = require('./_lib/verifierMenu');
+const { besoinKcalJour }     = require('./_lib/energie');
+const { enregistrerMenuChien } = require('./_lib/enregistrerMenuChien');
 
 function getEmailFromJwt(authHeader) {
   if (!authHeader?.startsWith('Bearer ')) return null;
@@ -164,22 +165,11 @@ module.exports = async function handler(req, res) {
     // Si le PATCH échoue (ex. colonne inconnue), derniere_generation n'est pas écrite
     // → le polling côté client expire après 90 s et propose de réessayer
     // → le rate-limit quotidien n'est pas déclenché → l'utilisateur peut relancer.
+    const chienMap = {};
+    allChiens.forEach(c => { chienMap[c.id] = c; });
     const patchResults = await Promise.allSettled((menuData.chiens || []).map(async mc => {
-      const chienPatch = { derniere_generation: today2 };
-      if (mc.recette)                                                          chienPatch.recette             = mc.recette;
-      if (mc.recette)                                                          chienPatch.recette_verifiee    = true;
-      if (mc.score_sante != null)                                              chienPatch.score_sante         = mc.score_sante;
-      if (Array.isArray(mc.score_bullets) && mc.score_bullets.length)         chienPatch.score_bullets       = mc.score_bullets.slice(0, 3);
-      if (mc.proteine_principale)                                              chienPatch.proteine_principale = mc.proteine_principale;
-      if (Array.isArray(mc.apports) && mc.apports.length)                     chienPatch.apports             = mc.apports;
-      if (mc.batch_special)                                                    chienPatch.batch_special       = mc.batch_special;
-      if (Array.isArray(mc.ingredients_grammes_crus) && mc.ingredients_grammes_crus.length)
-                                                                               chienPatch.ingredients_grammes_crus = mc.ingredients_grammes_crus;
-      if (mc.cible_kcal_jour)      chienPatch.cible_kcal_jour      = mc.cible_kcal_jour;
-      if (mc.kcal_jour_recette)    chienPatch.kcal_jour_recette    = mc.kcal_jour_recette;
-      if (mc.poids_reference_kg)   chienPatch.poids_reference_kg   = mc.poids_reference_kg;
-      if (mc.apports_calcules_le)  chienPatch.apports_calcules_le  = mc.apports_calcules_le;
-      await patchChien(mc.chien_id, chienPatch);
+      const original = chienMap[mc.chien_id] || {};
+      await enregistrerMenuChien(mc, original, { aujourd_hui: today2, logPrefix: '[gen-chien]' });
     }));
     patchResults.forEach((r, i) => {
       if (r.status === 'rejected')

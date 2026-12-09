@@ -7,7 +7,8 @@
 const SITE_URL = process.env.SITE_URL || (process.env.VERCEL_URL ? 'https://' + process.env.VERCEL_URL : 'https://kyno.fr');
 const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'colinemngl@gmail.com';
 const ALERT_EMAIL   = process.env.ALERT_EMAIL   || CONTACT_EMAIL;
-const { genererMenuFoyer } = require('./_lib/genererMenuChien');
+const { genererMenuFoyer }   = require('./_lib/genererMenuChien');
+const { enregistrerMenuChien } = require('./_lib/enregistrerMenuChien');
 
 module.exports = async function handler(req, res) {
 
@@ -212,22 +213,11 @@ async function generateMenuInBackground(email) {
   }
 
   // Sauvegarder par chien
+  const chienMap = {};
+  chiensToProcess.forEach(c => { chienMap[c.id] = c; });
   await Promise.all(menuData.chiens.map(async mc => {
-    const chienPatch = {};
-    if (mc.recette)                                                        chienPatch.recette             = mc.recette;
-    if (mc.recette)                                                        chienPatch.recette_verifiee    = true;
-    if (mc.score_sante != null)                                            chienPatch.score_sante         = mc.score_sante;
-    if (Array.isArray(mc.score_bullets) && mc.score_bullets.length)       chienPatch.score_bullets       = mc.score_bullets.slice(0, 3);
-    if (mc.proteine_principale)                                            chienPatch.proteine_principale = mc.proteine_principale;
-    if (Array.isArray(mc.apports) && mc.apports.length)                   chienPatch.apports             = mc.apports;
-    if (mc.batch_special)                                                  chienPatch.batch_special       = mc.batch_special;
-    if (Array.isArray(mc.ingredients_grammes_crus) && mc.ingredients_grammes_crus.length)
-                                                                           chienPatch.ingredients_grammes_crus = mc.ingredients_grammes_crus;
-    if (!Object.keys(chienPatch).length) return;
-    await fetch(
-      `${process.env.SUPABASE_URL}/rest/v1/chien?id=eq.${encodeURIComponent(mc.chien_id)}`,
-      { method: 'PATCH', headers: { ...sbHeaders, 'Content-Type': 'application/json', 'Prefer': 'return=minimal' }, body: JSON.stringify(chienPatch) }
-    ).then(r => { if (!r.ok) r.text().then(t => console.error(`[magic-link] PATCH chien ${mc.chien_id}:`, t)); });
+    const original = chienMap[mc.chien_id] || {};
+    await enregistrerMenuChien(mc, original, { logPrefix: '[magic-link]' });
   }));
 
   // Sauvegarder au niveau foyer

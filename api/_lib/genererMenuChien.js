@@ -19,7 +19,6 @@ const { getSaison, buildMultiDogMenuPrompt, ajusterRations } = require('./menuGe
 const { besoinKcalJour } = require('./energie');
 const { verifierMenu }   = require('./verifierMenu');
 const { kcalTotale }     = require('./calories');
-const { lireObjectifs }  = require('./objectifs');
 
 const MAX_TOKENS = 8000;
 
@@ -117,35 +116,6 @@ async function envoyerAlerteBloquage(chien, ciblesKcal, raisons1, raisons2) {
   }).catch(e => console.error('[gen-foyer] envoi alerte bloquage échoué :', e.message));
 }
 
-// ── Email copie Coline (§6) ──────────────────────────────────────────────────
-async function envoyerCopieColine(chien, mc, ciblesKcal) {
-  const alertEmail = process.env.ALERT_EMAIL;
-  if (!alertEmail || process.env.COPIE_MENUS_COLINE !== 'oui') return;
-
-  const nom   = chien.prenom_chien || chien.id;
-  const cible = ciblesKcal[chien.id] || '?';
-  const rec   = mc.recette || {};
-  const ings  = (rec.ingredients || []).map(i => `<li>${i.name} — ${i.qty}</li>`).join('');
-
-  await fetch('https://api.brevo.com/v3/smtp/email', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'api-key': process.env.BREVO_API_KEY },
-    body: JSON.stringify({
-      sender: { name: 'Kyno', email: alertEmail },
-      to: [{ email: alertEmail, name: 'Coline' }],
-      subject: `Copie — 1er menu : ${nom}`,
-      htmlContent: `<h2>Premier menu généré pour ${nom}</h2>
-<p><b>Race :</b> ${chien.race||'?'} · <b>Poids :</b> ${chien.poids||'?'} kg · <b>Âge :</b> ${chien.age||'?'}</p>
-<p><b>Objectifs :</b> ${lireObjectifs(chien.objectifs).join(', ')||'—'}</p>
-<p><b>Allergies :</b> ${(Array.isArray(chien.allergies)?chien.allergies:[]).join(', ')||'aucune'}</p>
-<p><b>Cible kcal :</b> ${cible} kcal/jour</p>
-<h3>Recette : ${rec.titre||'—'}</h3>
-<p>Ration : ${rec.ration||'?'} g/repas</p>
-<ul>${ings}</ul>
-<p><b>Au moment du repas :</b> ${mc.batch_special||'—'}</p>`,
-    }),
-  }).catch(e => console.error('[gen-foyer] envoi copie Coline échoué :', e.message));
-}
 
 // ── Pipeline principal ───────────────────────────────────────────────────────
 async function genererMenuFoyer(chiens, foyer, options = {}) {
@@ -234,16 +204,6 @@ async function genererMenuFoyer(chiens, foyer, options = {}) {
         mc.kcal_jour_recette  = Math.round(kcalRec);
         mc.poids_reference_kg = parseFloat(c.poids_ideal) > 0 ? parseFloat(c.poids_ideal) : parseFloat(c.poids);
         mc.apports_calcules_le = todayApports;
-      }
-    }
-  }
-
-  // 4. Copie Coline pour les premiers menus (chien sans recette avant)
-  if (menuDataFinal.chiens && menuDataFinal.chiens.length > 0) {
-    for (const mc of menuDataFinal.chiens) {
-      const chien = chienMap[mc.chien_id];
-      if (chien && !chien.recette) {
-        await envoyerCopieColine(chien, mc, ciblesKcal);
       }
     }
   }

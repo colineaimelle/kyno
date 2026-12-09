@@ -2,8 +2,9 @@
 // Cron quotidien (5h UTC via GitHub Actions).
 // Charge les chiens actifs par foyer et génère un menu par foyer.
 
-const { getSaison, buildEmailMenuHtml } = require('./_lib/menuGen');
-const { genererMenuFoyer }              = require('./_lib/genererMenuChien');
+const { getSaison, buildEmailMenuHtml }  = require('./_lib/menuGen');
+const { genererMenuFoyer }               = require('./_lib/genererMenuChien');
+const { enregistrerMenuChien }           = require('./_lib/enregistrerMenuChien');
 
 const SITE_URL = process.env.SITE_URL || (process.env.VERCEL_URL ? 'https://' + process.env.VERCEL_URL : 'https://kyno.fr');
 const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'colinemngl@gmail.com';
@@ -239,22 +240,11 @@ async function generateMenuForFoyer(foyer, chiens, saison, todayParis) {
   console.log(`[cron] ${stats.resultat} — ${stats.nbOk}/${stats.nbTotal} chiens, ${stats.tentatives} essai(s)`);
 
   // ── 4. Enregistrer par chien ───────────────────────────────
+  const chienMap = {};
+  chiensToProcess.forEach(c => { chienMap[c.id] = c; });
   await Promise.all((menuData.chiens || []).map(async mc => {
-    const chienPatch = {};
-    if (mc.recette)                                                        chienPatch.recette             = mc.recette;
-    if (mc.recette)                                                        chienPatch.recette_verifiee    = true;
-    if (mc.score_sante != null)                                            chienPatch.score_sante         = mc.score_sante;
-    if (Array.isArray(mc.score_bullets) && mc.score_bullets.length)       chienPatch.score_bullets       = mc.score_bullets.slice(0, 3);
-    if (mc.proteine_principale)                                            chienPatch.proteine_principale = mc.proteine_principale;
-    if (Array.isArray(mc.apports) && mc.apports.length)                   chienPatch.apports             = mc.apports;
-    if (mc.batch_special)                                                  chienPatch.batch_special       = mc.batch_special;
-    if (Array.isArray(mc.ingredients_grammes_crus) && mc.ingredients_grammes_crus.length)
-                                                                           chienPatch.ingredients_grammes_crus = mc.ingredients_grammes_crus;
-    if (mc.cible_kcal_jour)      chienPatch.cible_kcal_jour      = mc.cible_kcal_jour;
-    if (mc.kcal_jour_recette)    chienPatch.kcal_jour_recette    = mc.kcal_jour_recette;
-    if (mc.poids_reference_kg)   chienPatch.poids_reference_kg   = mc.poids_reference_kg;
-    if (mc.apports_calcules_le)  chienPatch.apports_calcules_le  = mc.apports_calcules_le;
-    if (Object.keys(chienPatch).length) await patchChien(mc.chien_id, chienPatch);
+    const original = chienMap[mc.chien_id] || {};
+    await enregistrerMenuChien(mc, original, { aujourd_hui: todayParis, logPrefix: '[cron]' });
   }));
 
   // ── 5. Enregistrer au niveau foyer ────────────────────────

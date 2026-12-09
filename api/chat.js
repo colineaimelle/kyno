@@ -3,8 +3,9 @@
 // chat_history et observations lus/écrits sur la table `chien`.
 // Vérification d'appartenance par JWT (ou email body en fallback).
 
-const { getSaison, buildEmailMenuHtml } = require('./_lib/menuGen');
-const { genererMenuFoyer }             = require('./_lib/genererMenuChien');
+const { getSaison, buildEmailMenuHtml }  = require('./_lib/menuGen');
+const { genererMenuFoyer }               = require('./_lib/genererMenuChien');
+const { enregistrerMenuChien }           = require('./_lib/enregistrerMenuChien');
 const { buildChienPatch }              = require('./_lib/chatPatch');
 const { lireObjectifs }                = require('./_lib/objectifs');
 
@@ -484,18 +485,11 @@ async function generateAndSaveMenu(email, chienId, profile, saison) {
   console.log(`[chat] Menu ${stats.resultat} — ${stats.nbOk}/${stats.nbTotal} chiens, ${stats.tentatives} essai(s)`);
 
   // Sauvegarder par chien
+  const chienMap = {};
+  chiensToProcess.forEach(c => { chienMap[c.id] = c; });
   await Promise.all((menuData.chiens || []).map(async mc => {
-    const patch = {};
-    if (mc.recette)                                                        patch.recette             = mc.recette;
-    if (mc.recette)                                                        patch.recette_verifiee    = true;
-    if (mc.score_sante != null)                                            patch.score_sante         = mc.score_sante;
-    if (Array.isArray(mc.score_bullets) && mc.score_bullets.length)       patch.score_bullets       = mc.score_bullets.slice(0, 3);
-    if (mc.proteine_principale)                                            patch.proteine_principale = mc.proteine_principale;
-    if (Array.isArray(mc.apports) && mc.apports.length)                   patch.apports             = mc.apports;
-    if (mc.batch_special)                                                  patch.batch_special       = mc.batch_special;
-    if (Array.isArray(mc.ingredients_grammes_crus) && mc.ingredients_grammes_crus.length)
-                                                                           patch.ingredients_grammes_crus = mc.ingredients_grammes_crus;
-    if (Object.keys(patch).length) await patchChien(mc.chien_id, patch);
+    const original = chienMap[mc.chien_id] || {};
+    await enregistrerMenuChien(mc, original, { logPrefix: '[chat]' });
   }));
 
   // Sauvegarder au niveau foyer

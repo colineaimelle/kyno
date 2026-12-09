@@ -3,10 +3,12 @@
 // que generate-menu-chien.js : Claude × 2 essais + garde-fous nutritionnels.
 //
 // Mode simulation (défaut) : génère, vérifie, affiche. N'écrit rien en base.
-//                            N'envoie aucun e-mail.
-// Mode --enregistrer        : sauvegarde les recettes qui passent (recette,
-//                             ingredients_grammes_crus, recette_verifiee=true,
-//                             batch + courses du foyer). Pas d'e-mail envoyé.
+//                            N'envoie aucun e-mail. Sauvegarde le résultat
+//                            dans scripts/.regen-preview.json.
+// Mode --enregistrer        : LIT scripts/.regen-preview.json (aucune
+//                             nouvelle génération Claude). Écrit en base les
+//                             recettes validées lors de la simulation précédente.
+//                             Pas d'e-mail envoyé.
 //
 // Lancement :
 //   node --env-file=.env.local scripts/regenerer-chiens.js <id1> [id2 ...]
@@ -14,13 +16,18 @@
 
 'use strict';
 
-const { genererMenuFoyer } = require('../api/_lib/genererMenuChien');
-const { verifierMenu }     = require('../api/_lib/verifierMenu');
-const { besoinKcalJour }   = require('../api/_lib/energie');
-const { kcalTotale }       = require('../api/_lib/calories');
+const fs = require('fs');
+const path = require('path');
+
+const { genererMenuFoyer }   = require('../api/_lib/genererMenuChien');
+const { verifierMenu }       = require('../api/_lib/verifierMenu');
+const { besoinKcalJour }     = require('../api/_lib/energie');
+const { kcalTotale }         = require('../api/_lib/calories');
+const { enregistrerMenuChien } = require('../api/_lib/enregistrerMenuChien');
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY;
+const PREVIEW_FILE = path.join(__dirname, '.regen-preview.json');
 
 if (!SUPABASE_URL || !SUPABASE_KEY) {
   console.error('SUPABASE_URL et SUPABASE_SERVICE_KEY requis dans .env.local');
@@ -118,16 +125,13 @@ function afficherResultat(mc, chien, ciblesKcal) {
   }
 }
 
-// ── Main ─────────────────────────────────────────────────────────────────────
+// ── Mode simulation ───────────────────────────────────────────────────────────
 
-async function main() {
+async function runSimulation() {
   console.log(`\n${'═'.repeat(64)}`);
-  console.log(ENREGISTRER
-    ? '[MODE ENREGISTREMENT — écrit en base, pas d\'e-mail]'
-    : '[MODE SIMULATION — aucune écriture en base, aucun e-mail]');
+  console.log('[MODE SIMULATION — aucune écriture en base, aucun e-mail]');
   console.log(`Chiens ciblés (${IDS.length}) : ${IDS.join(', ')}\n`);
 
-  // 1. Charger les chiens cibles
   const chiensCibles = await fetchJson(
     `${SUPABASE_URL}/rest/v1/chien?id=in.(${IDS.join(',')})&actif=eq.true&select=*`
   );
@@ -143,21 +147,18 @@ async function main() {
     console.warn(`⚠ ${manquants.length} ID(s) introuvable(s) ou inactif(s) : ${manquants.join(', ')}`);
   }
 
-  // 2. Grouper par foyer
   const parFoyer = {};
   for (const c of chiensCibles) {
     if (!parFoyer[c.user_email]) parFoyer[c.user_email] = [];
     parFoyer[c.user_email].push(c);
   }
 
-  let totalOk    = 0;
-  let totalEchec = 0;
-  const patchQueue = [];
+  let totalOk = 0, totalEchec = 0;
+  const previewFoyers = [];
 
-  // 3. Pipeline par foyer
-  for (const [email, chiensDuFoyer] of Object.entries(parFoyer)) {
+  for (const [email, chiensLocaux] of Object.entries(parFoyer)) {
     const em = maskEmail(email);
-    const noms = chiensDuFoyer.map(c => c.prenom_chien || c.id).join(', ');
+    const noms = chiensLocaux.map(c => c.prenom_chien || c.id).join(', ');
     console.log(`\n${'═'.repeat(64)}`);
     console.log(`Foyer : ${em}  —  ${noms}`);
 
@@ -168,46 +169,38 @@ async function main() {
 
     let pipelineResult;
     try {
-      // genererMenuFoyer n'envoie d'alertes que si ALERT_EMAIL est défini,
-      // et de copies Coline que si COPIE_MENUS_COLINE=oui — ni l'un ni l'autre
-      // n'est dans .env.local, donc aucun e-mail ne part en simulation ou en enregistrement.
-      pipelineResult = await genererMenuFoyer(chiensDuFoyer, foyer);
+      pipelineResult = await genererMenuFoyer(chiensLocaux, foyer);
     } catch (err) {
       console.error(`\n✗ Pipeline échoué pour ${em} : ${err.message}`);
-      totalEchec += chiensDuFoyer.length;
+      totalEchec += chiensLocaux.length;
       continue;
     }
 
     const { menuData, ciblesKcal, echecs, stats } = pipelineResult;
     console.log(`Pipeline : ${stats.resultat} (${stats.nbOk}/${stats.nbTotal} chiens, ${stats.tentatives} essai(s))`);
 
-    // Chiens ayant passé la vérification
+    // Afficher batch + courses du foyer
+    if (Array.isArray(menuData.batch_cooking_commun) && menuData.batch_cooking_commun.length > 0) {
+      console.log('\nBatch cooking commun :');
+      menuData.batch_cooking_commun.forEach((s, i) => console.log(`  ${i + 1}. ${s}`));
+    }
+    if (Array.isArray(menuData.courses_commune) && menuData.courses_commune.length > 0) {
+      console.log('\nListe de courses commune :');
+      menuData.courses_commune.forEach(c => {
+        const qte = c.quantite_semaine ? ` — ${c.quantite_semaine}` : '';
+        console.log(`  · ${c.ingredient}${qte}`);
+      });
+    }
+
     for (const mc of menuData.chiens || []) {
-      const chien = chiensDuFoyer.find(c => c.id === mc.chien_id);
+      const chien = chiensLocaux.find(c => c.id === mc.chien_id);
       if (!chien) continue;
       afficherResultat(mc, chien, ciblesKcal);
       totalOk++;
-
-      if (ENREGISTRER) {
-        const chienPatch = {
-          recette:              mc.recette || null,
-          recette_verifiee:     true,
-          derniere_generation:  new Date().toISOString().slice(0, 10),
-        };
-        if (mc.score_sante != null)                                             chienPatch.score_sante          = mc.score_sante;
-        if (Array.isArray(mc.score_bullets) && mc.score_bullets.length)         chienPatch.score_bullets        = mc.score_bullets.slice(0, 3);
-        if (mc.proteine_principale)                                             chienPatch.proteine_principale  = mc.proteine_principale;
-        if (Array.isArray(mc.apports) && mc.apports.length)                     chienPatch.apports              = mc.apports;
-        if (mc.batch_special)                                                   chienPatch.batch_special        = mc.batch_special;
-        if (Array.isArray(mc.ingredients_grammes_crus) && mc.ingredients_grammes_crus.length)
-                                                                                chienPatch.ingredients_grammes_crus = mc.ingredients_grammes_crus;
-        patchQueue.push({ type: 'chien', id: chien.id, nom: chien.prenom_chien || chien.id, fields: chienPatch });
-      }
     }
 
-    // Chiens bloqués après 2 essais
     for (const { chien, raisons2 } of echecs) {
-      const chienSrc = chiensDuFoyer.find(c => c.id === chien.id);
+      const chienSrc = chiensLocaux.find(c => c.id === chien.id);
       if (!chienSrc) continue;
       const nom = chienSrc.prenom_chien || chienSrc.id;
       console.log(`\n${'─'.repeat(64)}`);
@@ -217,12 +210,93 @@ async function main() {
       totalEchec++;
     }
 
-    // Foyer à patcher si au moins un chien passe
-    if (ENREGISTRER && (menuData.chiens || []).length > 0) {
-      patchQueue.push({
-        type: 'user',
-        email,
-        fields: {
+    // Sauvegarder pour --enregistrer
+    previewFoyers.push({ email, chiensCibles: chiensLocaux, menuData, ciblesKcal, echecs, stats });
+  }
+
+  console.log(`\n${'═'.repeat(64)}`);
+  console.log(`Résultat global : ${totalOk} OK  |  ${totalEchec} ÉCHEC`);
+
+  if (totalOk > 0) {
+    const preview = { timestamp: new Date().toISOString(), ids: IDS, foyers: previewFoyers };
+    fs.writeFileSync(PREVIEW_FILE, JSON.stringify(preview, null, 2), 'utf8');
+    console.log(`\n[SIMULATION] Recettes sauvegardées dans ${PREVIEW_FILE}`);
+    console.log(`Relance avec --enregistrer pour écrire en base ces ${totalOk} recette(s) validées.`);
+  } else {
+    console.log('\n[SIMULATION] Aucune recette valide — rien à enregistrer.');
+  }
+}
+
+// ── Mode enregistrement ───────────────────────────────────────────────────────
+
+async function runEnregistrement() {
+  console.log(`\n${'═'.repeat(64)}`);
+  console.log('[MODE ENREGISTREMENT — écrit en base, pas d\'e-mail]');
+
+  if (!fs.existsSync(PREVIEW_FILE)) {
+    console.error(`Fichier de prévisualisation introuvable : ${PREVIEW_FILE}`);
+    console.error('Lance d\'abord la simulation (sans --enregistrer) pour générer ce fichier.');
+    process.exit(1);
+  }
+
+  let preview;
+  try {
+    preview = JSON.parse(fs.readFileSync(PREVIEW_FILE, 'utf8'));
+  } catch (e) {
+    console.error(`Impossible de lire ${PREVIEW_FILE} : ${e.message}`);
+    process.exit(1);
+  }
+
+  // Vérifier que les IDs correspondent
+  const savedIds = new Set(preview.ids || []);
+  const missingFromPreview = IDS.filter(id => !savedIds.has(id));
+  if (missingFromPreview.length > 0) {
+    console.error(`IDs absents de la simulation précédente : ${missingFromPreview.join(', ')}`);
+    console.error('Relance la simulation avec ces IDs pour obtenir un fichier de prévisualisation à jour.');
+    process.exit(1);
+  }
+
+  console.log(`Fichier simulation : ${preview.timestamp}`);
+  console.log(`Chiens ciblés (${IDS.length}) : ${IDS.join(', ')}\n`);
+
+  let nbEcrits = 0;
+
+  for (const foyerData of preview.foyers || []) {
+    const { email, chiensCibles, menuData, ciblesKcal } = foyerData;
+    const em = maskEmail(email);
+
+    // Ne traiter que les chiens demandés
+    const chiensVises = (chiensCibles || []).filter(c => IDS.includes(c.id));
+    if (chiensVises.length === 0) continue;
+
+    console.log(`Foyer : ${em}`);
+
+    // Réafficher le résumé de simulation
+    for (const mc of menuData.chiens || []) {
+      const chien = chiensVises.find(c => c.id === mc.chien_id);
+      if (!chien) continue;
+      afficherResultat(mc, chien, ciblesKcal);
+    }
+
+    // Enregistrer chaque chien via la fonction unifiée
+    const chienMap = {};
+    (chiensCibles || []).forEach(c => { chienMap[c.id] = c; });
+    for (const mc of menuData.chiens || []) {
+      const original = chienMap[mc.chien_id];
+      if (!original || !IDS.includes(mc.chien_id)) continue;
+      try {
+        await enregistrerMenuChien(mc, original, { logPrefix: '[regen]' });
+        console.log(`  ✓ ${original.prenom_chien || mc.chien_id} (${mc.chien_id}) — recette enregistrée`);
+        nbEcrits++;
+      } catch (e) {
+        console.error(`  ✗ ${mc.chien_id} : ${e.message}`);
+      }
+    }
+
+    // Enregistrer au niveau foyer (batch + courses)
+    if ((menuData.chiens || []).length > 0) {
+      try {
+        await patchUser(email, {
           recettes:    (menuData.chiens || []).map(mc => mc.recette).filter(Boolean),
           batch_steps: menuData.batch_cooking_commun || [],
           courses:     menuData.courses_commune     || [],
@@ -230,47 +304,32 @@ async function main() {
           cout_indus:   menuData.cout_indus   || null,
           economie:     menuData.economie     || null,
           batch_time:   menuData.batch_time   || null,
-          // menu_envoye intentionnellement absent — aucun e-mail déclenché
-        },
-      });
-    }
-  }
-
-  // 4. Résumé
-  console.log(`\n${'═'.repeat(64)}`);
-  console.log(`Résultat global : ${totalOk} OK  |  ${totalEchec} ÉCHEC`);
-
-  if (!ENREGISTRER) {
-    console.log('\n[SIMULATION] Rien n\'écrit en base.');
-    if (totalOk > 0) {
-      console.log(`Relance avec --enregistrer pour sauvegarder les ${totalOk} recette(s) validées.`);
-    }
-    return;
-  }
-
-  // 5. Écriture en base
-  if (patchQueue.length === 0) {
-    console.log('Aucune recette valide à enregistrer.');
-    return;
-  }
-
-  console.log('\nEnregistrement en base...');
-  let nbEcrits = 0;
-  for (const item of patchQueue) {
-    try {
-      if (item.type === 'chien') {
-        await patchChien(item.id, item.fields);
-        console.log(`  ✓ ${item.nom} (${item.id}) — recette + recette_verifiee=true`);
-      } else {
-        await patchUser(item.email, item.fields);
-        console.log(`  ✓ foyer ${maskEmail(item.email)} — batch + courses mis à jour`);
+        });
+        console.log(`  ✓ foyer ${maskEmail(email)} — batch + courses mis à jour`);
+        nbEcrits++;
+      } catch (e) {
+        console.error(`  ✗ foyer ${maskEmail(email)} : ${e.message}`);
       }
-      nbEcrits++;
-    } catch (e) {
-      console.error(`  ✗ Erreur : ${e.message}`);
     }
   }
-  console.log(`\n${nbEcrits}/${patchQueue.length} enregistrement(s) réussi(s).`);
+
+  console.log(`\n${nbEcrits} enregistrement(s) réussi(s).`);
+
+  // Supprimer le fichier de prévisualisation après enregistrement réussi
+  if (nbEcrits === patchQueue.length) {
+    try { fs.unlinkSync(PREVIEW_FILE); } catch {}
+    console.log('Fichier de prévisualisation supprimé.');
+  }
+}
+
+// ── Main ─────────────────────────────────────────────────────────────────────
+
+async function main() {
+  if (ENREGISTRER) {
+    await runEnregistrement();
+  } else {
+    await runSimulation();
+  }
 }
 
 main().catch(err => {
