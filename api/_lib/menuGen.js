@@ -4,6 +4,7 @@
 
 const { getTermesExclus, getAlimentsProches, detecterTermeInterdit } = require('./allergenes');
 const { legumesDuMoisAffichage, TOUJOURS_AUTORISES_AFFICHAGE } = require('./saisons');
+const { reglesPourChien } = require('./regles');
 
 const SITE_URL = process.env.SITE_URL || (process.env.VERCEL_URL ? 'https://' + process.env.VERCEL_URL : 'https://kyno.fr');
 const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'colinemngl@gmail.com';
@@ -100,6 +101,14 @@ function buildMultiDogMenuPrompt(chiens, foyer, saison, ciblesKcal = {}) {
     if (chien.comportement) {
       profilesSection += `- Comportement : ${chien.comportement}\n`;
     }
+
+    // Ajustements nutritionnels issus des règles Kyno
+    const reglesChien = reglesPourChien(chien, new Date());
+    const consignes = reglesChien.filter(r => r.consigneMenu).map(r => r.consigneMenu);
+    if (consignes.length > 0) {
+      profilesSection += `#### Ajustements pour ${nom}\n`;
+      consignes.forEach(c => { profilesSection += `  - ${c}\n`; });
+    }
     profilesSection += '\n';
   });
 
@@ -120,7 +129,8 @@ function buildMultiDogMenuPrompt(chiens, foyer, saison, ciblesKcal = {}) {
           {"name": "huile de colza", "qty": "X g par repas (= qty_g_jour / 2)"},
           {"name": "CMV adulte", "qty": "X g par repas selon notice"}
         ],
-        "note": "1 phrase pourquoi cette recette est bonne pour ${nom}"
+        "note": "1 phrase pourquoi cette recette est bonne pour ${nom}",
+        "pourquoi": "ce que ce menu fait pour ${nom}, ≤ 20 mots, sans le mot naturopathie (ex: Oméga-3 renforcés pour accompagner la mue de printemps)"
       },
       "ingredients_grammes_crus": [
         {"name": "ingrédient A", "qty_g_jour": <grammes CRU par JOUR pour ${nom}>, "kcal_100g": <kcal pour 100 g cru, source NRC/Ciqual>},
@@ -428,15 +438,28 @@ function buildEmailMenuHtml(foyer, chiens, menuData, saison, ciblesKcal = {}) {
     (batch_time ? `<tr><td style="padding:8px 16px;border-top:3px solid #451A36;font-size:14px;color:#451A36;font-family:Arial,Helvetica,sans-serif;">Temps de pr&eacute;pa&nbsp;&nbsp;&nbsp;<b>${batch_time}</b></td></tr>` : '') +
     (cout_semaine ? `<tr><td style="padding:8px 16px;border-top:2px solid #E8DCC6;font-size:14px;color:#451A36;font-family:Arial,Helvetica,sans-serif;">Co&ucirc;t de la semaine&nbsp;&nbsp;&nbsp;<b>${cout_semaine}</b></td></tr>` : '');
 
-  // ── Sections par chien (batch_special + proches) ──────────────────────────
+  // ── Sections par chien (batch_special + conseils + proches) ──────────────
   const dogExtrasHtml = menuChiens.map(mc => {
     const chien = chienMap[mc.chien_id] || {};
     const nom = chien.prenom_chien || 'Chien';
     const recette = mc.recette || {};
     const prochesAlert = buildProchesAlert(chien, recette);
-    if (!mc.batch_special && !prochesAlert) return '';
+
+    // Conseils propriétaire issus des règles (3 max, sans doublon)
+    const regles = reglesPourChien(chien, new Date());
+    const conseils = regles
+      .filter(r => r.conseilProprietaire)
+      .map(r => r.conseilProprietaire)
+      .filter((v, i, a) => a.indexOf(v) === i)
+      .slice(0, 3);
+    const conseilsHtml = conseils.length > 0
+      ? `<p style="margin:0 0 10px;font-size:14px;color:#451A36;font-family:Arial,Helvetica,sans-serif;"><strong>Pour ${nom} cette semaine&nbsp;:</strong> ${conseils.join(' — ')}</p>`
+      : '';
+
+    if (!mc.batch_special && !prochesAlert && !conseilsHtml) return '';
     return `
       ${mc.batch_special ? `<p style="margin:0 0 10px;font-size:14px;color:#451A36;font-family:Arial,Helvetica,sans-serif;"><strong>${pluriel ? nom + ' — ' : ''}Au moment du repas&nbsp;:</strong> ${mc.batch_special}</p>` : ''}
+      ${conseilsHtml}
       ${prochesAlert}`;
   }).join('');
 
