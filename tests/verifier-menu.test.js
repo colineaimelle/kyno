@@ -60,7 +60,7 @@ test('Recette correcte (acceptée)', () => {
     ],
     batchSpecial: 'Ajouter 3 g huile de colza + 1 g CMV',
   });
-  const { ok, raisons } = verifierMenu(menu, chihuahua, ciblesChi);
+  const { ok, raisons } = verifierMenu(menu, chihuahua, ciblesChi, 7);
   assert(ok, `Attendu OK mais: ${raisons.join('; ')}`);
 });
 
@@ -77,7 +77,7 @@ test('Recette à 75 kcal (refusée — calories trop basses)', () => {
     ],
     batchSpecial: 'Ajouter huile + CMV',
   });
-  const { ok, raisons } = verifierMenu(menu, chihuahua, ciblesChi);
+  const { ok, raisons } = verifierMenu(menu, chihuahua, ciblesChi, 7);
   assert(!ok, 'Attendu ECHEC mais vérification passée');
   assert(raisons.some(r => r.includes('Calories')), `Raison calorie manquante: ${raisons.join('; ')}`);
 });
@@ -93,7 +93,7 @@ test('Recette sans CMV (refusée)', () => {
     ],
     batchSpecial: 'Ajouter 3 g huile de colza',
   });
-  const { ok, raisons } = verifierMenu(menu, chihuahua, ciblesChi);
+  const { ok, raisons } = verifierMenu(menu, chihuahua, ciblesChi, 7);
   assert(!ok, 'Attendu ECHEC mais vérification passée');
   assert(raisons.some(r => r.includes('CMV')), `Raison CMV manquante: ${raisons.join('; ')}`);
 });
@@ -110,7 +110,7 @@ test('Huile seulement dans batch_special (refusée)', () => {
     ],
     batchSpecial: 'Ajouter 3 g huile de colza',
   });
-  const { ok, raisons } = verifierMenu(menu, chihuahua, ciblesChi);
+  const { ok, raisons } = verifierMenu(menu, chihuahua, ciblesChi, 7);
   assert(!ok, 'Attendu ECHEC mais vérification passée');
   assert(raisons.some(r => r.includes('Huile')), `Raison huile manquante: ${raisons.join('; ')}`);
 });
@@ -135,7 +135,7 @@ test('Braque recette correcte (acceptée)', () => {
     ],
     batchSpecial: 'Ajouter huile de colza + CMV',
   });
-  const { ok, raisons } = verifierMenu(menu, braque, ciblesBra);
+  const { ok, raisons } = verifierMenu(menu, braque, ciblesBra, 7);
   assert(ok, `Attendu OK mais: ${raisons.join('; ')}`);
 });
 
@@ -159,7 +159,7 @@ test('Recette avec huile de saumon (refusée — allergie)', () => {
     ],
     batchSpecial: 'Ajouter huile de saumon + CMV',
   });
-  const { ok, raisons } = verifierMenu(menu, chienPoisson, ciblesPoi);
+  const { ok, raisons } = verifierMenu(menu, chienPoisson, ciblesPoi, 7);
   assert(!ok, 'Attendu ECHEC mais vérification passée');
   assert(raisons.some(r => r.includes('Allergie')), `Raison allergie manquante: ${raisons.join('; ')}`);
 });
@@ -179,7 +179,7 @@ test('Recette avec colza et lin (acceptée — pas de poisson)', () => {
     ],
     batchSpecial: 'Ajouter huile de colza + graine de lin + CMV',
   });
-  const { ok, raisons } = verifierMenu(menu, chienPoisson, ciblesPoi);
+  const { ok, raisons } = verifierMenu(menu, chienPoisson, ciblesPoi, 7);
   assert(ok, `Attendu OK mais: ${raisons.join('; ')}`);
 });
 
@@ -204,7 +204,7 @@ test('Épagneul recette correcte (acceptée)', () => {
     ],
     batchSpecial: 'Ajouter huile de colza + CMV',
   });
-  const { ok, raisons } = verifierMenu(menu, epagneul, ciblesEpa);
+  const { ok, raisons } = verifierMenu(menu, epagneul, ciblesEpa, 7);
   assert(ok, `Attendu OK mais: ${raisons.join('; ')}`);
 });
 
@@ -222,7 +222,7 @@ test('Épagneul recette à 138 % de la cible (refusée — calories trop hautes)
     ],
     batchSpecial: 'Ajouter huile de colza + CMV',
   });
-  const { ok, raisons } = verifierMenu(menu, epagneul, ciblesEpa);
+  const { ok, raisons } = verifierMenu(menu, epagneul, ciblesEpa, 7);
   assert(!ok, 'Attendu ECHEC mais vérification passée');
   assert(raisons.some(r => r.includes('Calories')), `Raison calorie manquante: ${raisons.join('; ')}`);
 });

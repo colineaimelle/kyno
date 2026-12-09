@@ -3,6 +3,7 @@
 // Importé par cron-menu.js et chat.js.
 
 const { getTermesExclus, getAlimentsProches, detecterTermeInterdit } = require('./allergenes');
+const { legumesDuMoisAffichage, TOUJOURS_AUTORISES_AFFICHAGE } = require('./saisons');
 
 const SITE_URL = process.env.SITE_URL || (process.env.VERCEL_URL ? 'https://' + process.env.VERCEL_URL : 'https://kyno.fr');
 const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'colinemngl@gmail.com';
@@ -147,10 +148,18 @@ function buildMultiDogMenuPrompt(chiens, foyer, saison, ciblesKcal = {}) {
   const equipement = Array.isArray(foyer.equipement) ? foyer.equipement.join(', ') : 'standard';
   const coursesOu = Array.isArray(foyer.courses_ou) ? foyer.courses_ou.join(', ') : 'non renseigné';
 
+  const moisActuel = new Date().getMonth() + 1;
+  const legumesMois = legumesDuMoisAffichage(moisActuel);
+  const legumesSaisonStr = legumesMois.join(', ');
+  const toujoursStr = TOUJOURS_AUTORISES_AFFICHAGE.join(', ');
+
   return `${topBlocks}Tu es Kyno, expert en nutrition canine. Tu génères des menus hebdomadaires pratiques basés sur NRC 2006 et FEDIAF 2023. Tu tutoies le propriétaire. Tu réponds UNIQUEMENT en JSON valide, sans texte avant ni après, sans balises markdown.
 
 ## FOYER
 - Saison : ${saison}
+- Légumes frais autorisés ce mois-ci : ${legumesSaisonStr}
+- Féculents et conserves toujours autorisés : ${toujoursStr}
+- ⛔ N'utilise AUCUN autre légume frais que ceux de cette liste. Les légumes hors liste (ex : courgette en hiver, poireau à toute saison) feront échouer la vérification.
 - Équipement : ${equipement}
 - Temps de préparation : ${foyer.temps_prep || 'non renseigné'}
 - Lieux de courses : ${coursesOu}

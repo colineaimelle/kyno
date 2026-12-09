@@ -4,6 +4,7 @@
 
 const { kcalTotale } = require('./calories');
 const { getTermesExclus, detecterTermeInterdit } = require('./allergenes');
+const { legumeFraisHorsSaison, estInterditAbsolu } = require('./saisons');
 const {
   TOLERANCE_KCAL_PCT,
   RATION_G_PAR_KG_MIN,
@@ -16,7 +17,8 @@ const {
 // mc         : entrée "chiens[i]" du JSON Claude (après ajusterRations)
 // chien      : ligne Supabase du chien
 // ciblesKcal : { [chien_id]: number }
-function verifierMenu(mc, chien, ciblesKcal) {
+// mois       : 1-12 (optionnel — défaut : mois courant ; pour les tests uniquement)
+function verifierMenu(mc, chien, ciblesKcal, mois) {
   const raisons = [];
   const poids   = parseFloat(chien.poids) || 0;
   const cible   = ciblesKcal[chien.id] || ciblesKcal[String(chien.id)];
@@ -119,6 +121,25 @@ function verifierMenu(mc, chien, ciblesKcal) {
   // ── 9. chien_id cohérent ───────────────────────────────────────────────────
   if (mc.chien_id !== chien.id && mc.chien_id !== String(chien.id)) {
     raisons.push(`chien_id mismatch : attendu ${chien.id}, reçu ${mc.chien_id}`);
+  }
+
+  // ── 10. Légumes de saison ──────────────────────────────────────────────────
+  const moisActuel = mois != null ? mois : (new Date().getMonth() + 1);
+  const tousIngredients = [
+    ...(mc.recette?.ingredients || []).map(i => i.name || ''),
+    ...(Array.isArray(mc.ingredients_grammes_crus) ? mc.ingredients_grammes_crus.map(i => i.name || '') : []),
+  ];
+  const vuHorsSaison = new Set();
+  for (const nom of tousIngredients) {
+    if (estInterditAbsolu(nom)) {
+      raisons.push(`interdit absolu (allium/toxique) : ${nom}`);
+    } else {
+      const hs = legumeFraisHorsSaison(nom, moisActuel);
+      if (hs && !vuHorsSaison.has(hs)) {
+        vuHorsSaison.add(hs);
+        raisons.push(`légume hors saison : ${hs}`);
+      }
+    }
   }
 
   return { ok: raisons.length === 0, raisons };
