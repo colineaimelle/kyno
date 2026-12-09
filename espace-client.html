@@ -1138,6 +1138,10 @@ function isLocalhost() {
   return location.hostname === 'localhost' || location.hostname === '127.0.0.1';
 }
 
+// Prix de comparaison pour les économies (source : constantes.js — validés Jan 2026)
+const PRIX_CROQUETTES_EUR_PAR_1000_KCAL = 1.80;
+const PRIX_FRAIS_LIVRE_EUR_PAR_1000_KCAL = 7.00;
+
 let _loadingDone = false; // quand true, le finally ne cache plus le loadingScreen
 
 let sb = null;
@@ -1818,7 +1822,7 @@ function renderMenuCard(p) {
   const courseSub = document.getElementById('coursesSubLabel');
   if (courseSub) {
     if (nCourses) {
-      courseSub.textContent = nCourses + ' produits' + (nomsRecette.length ? ' · pour ' + nomsRecette.join(' et ') : '');
+      courseSub.textContent = nCourses + ' produits' + (nomsRecette.length ? ' · pour ' + listeNoms(nomsRecette) : '');
     } else {
       courseSub.textContent = '';
     }
@@ -1932,29 +1936,55 @@ function renderCourses(p) {
 
 function renderSavings(p) {
   const block = document.getElementById('savingsBlock');
-  const days = daysSince(p.created_at);
+
+  const chiensOk = chiens.filter(c => c.recette && c.recette_verifiee && c.cible_kcal_jour > 0);
+  if (!chiensOk.length) { block.style.display = 'none'; return; }
+
   const coutWeek = parseFloat(String(p.cout_semaine || '').replace(',', '.').replace(/[^\d.]/g, ''));
-  if (!days || isNaN(coutWeek)) { block.style.display = 'none'; return; }
-  const coutDay = coutWeek / 7;
-  const ecoDogChef = Math.max(0, Math.round((7 - coutDay) * days));
-  const ecoCroq = Math.max(0, Math.round((3.5 - coutDay) * days));
-  const nomsAvecRecette = chiens.filter(c => c.recette && c.recette_verifiee).map(c => cap(c.prenom_chien || '')).filter(Boolean);
-  const noms = nomsAvecRecette.length ? nomsAvecRecette : (p.prenom_chien ? [cap(p.prenom_chien)] : []);
-  const pour = noms.length ? ' pour ' + noms.join(' et ') : '';
+  if (isNaN(coutWeek) || coutWeek <= 0) { block.style.display = 'none'; return; }
+  const coutKynoJour = coutWeek / 7;
+
+  // Période : subscription_started_at > min(apports_calcules_le) > created_at
+  let debut = null;
+  if (foyer && foyer.subscription_started_at) {
+    debut = new Date(foyer.subscription_started_at);
+  } else {
+    const dates = chiensOk.map(c => c.apports_calcules_le).filter(Boolean).map(d => new Date(d));
+    debut = dates.length ? new Date(Math.min(...dates)) : (p.created_at ? new Date(p.created_at) : null);
+  }
+  if (!debut || isNaN(debut.getTime())) { block.style.display = 'none'; return; }
+  const days = Math.floor((Date.now() - debut.getTime()) / 86400000);
+  if (days <= 0) { block.style.display = 'none'; return; }
+
+  const altFraisJour = chiensOk.reduce((s, c) => s + c.cible_kcal_jour / 1000 * PRIX_FRAIS_LIVRE_EUR_PAR_1000_KCAL, 0);
+  const altCroqJour  = chiensOk.reduce((s, c) => s + c.cible_kcal_jour / 1000 * PRIX_CROQUETTES_EUR_PAR_1000_KCAL, 0);
+
+  const ecoDogChef = Math.round((altFraisJour - coutKynoJour) * days);
+  const ecoCroq    = Math.round((altCroqJour  - coutKynoJour) * days);
+
+  if (ecoDogChef <= 0 && ecoCroq <= 0) { block.style.display = 'none'; return; }
+
+  const nomsList = chiensOk.map(c => cap(c.prenom_chien || '')).filter(Boolean);
+  const pour = nomsList.length ? ' pour ' + listeNoms(nomsList) : '';
+
+  const refFrais = (Math.round(altFraisJour * 100) / 100).toFixed(2).replace('.', ',');
+  const refCroq  = (Math.round(altCroqJour  * 100) / 100).toFixed(2).replace('.', ',');
+
+  const lignes = [];
+  if (ecoDogChef > 0) lignes.push(`<div class="saving-line">
+      <div class="saving-vs">vs livraison type Dog Chef <small>≈ ${refFrais} €/jour</small></div>
+      <div class="saving-amt">${ecoDogChef} €</div>
+    </div>`);
+  if (ecoCroq > 0) lignes.push(`<div class="saving-line">
+      <div class="saving-vs">vs croquettes premium <small>≈ ${refCroq} €/jour</small></div>
+      <div class="saving-amt">${ecoCroq} €</div>
+    </div>`);
+
   block.style.display = 'block';
   block.innerHTML = `
     <div class="savings-title">Tes économies${pour} depuis le début avec Kyno</div>
-    <div class="savings-row">
-      <div class="saving-line">
-        <div class="saving-vs">vs livraison type Dog Chef <small>~ 7 € / jour</small></div>
-        <div class="saving-amt">${ecoDogChef} €</div>
-      </div>
-      <div class="saving-line">
-        <div class="saving-vs">vs croquettes premium <small>~ 3,50 € / jour</small></div>
-        <div class="saving-amt">${ecoCroq} €</div>
-      </div>
-    </div>
-    <div class="savings-since">Cumulé depuis ton inscription, il y a ${days} jours.</div>`;
+    <div class="savings-row">${lignes.join('')}</div>
+    <div class="savings-since">Cumulé sur ${days} jours.</div>`;
 }
 
 function renderPastWeeks(p) {
@@ -2550,6 +2580,7 @@ function toArr(val) {
 function toArrRaw(val) { if (Array.isArray(val)) return val.filter(Boolean); if (typeof val === 'string' && val.trim()) { const s = val.trim(); if (s.startsWith('[')) { try { const p = JSON.parse(s); if (Array.isArray(p)) return p.filter(Boolean); } catch(e) {} } return s.split(',').map(x => x.trim()).filter(Boolean); } return []; }
 function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; }
 function esc(t) { if (t == null) return ''; return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function listeNoms(noms) { if (!noms || !noms.length) return ''; if (noms.length === 1) return noms[0]; return noms.slice(0, -1).join(', ') + ' et ' + noms[noms.length - 1]; }
 function renderIaText(t) { if (t == null) return ''; return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>'); }
 function formatMonth(iso) { if (!iso) return 'récemment'; try { return new Date(iso).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }); } catch (e) { return 'récemment'; } }
 function formatDateFr(isoDate) {

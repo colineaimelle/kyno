@@ -8,6 +8,12 @@ const SITE_URL = process.env.SITE_URL || (process.env.VERCEL_URL ? 'https://' + 
 const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'colinemngl@gmail.com';
 const { kcalPour100g, kcalTotale } = require('./calories');
 
+function listeNoms(noms) {
+  if (!noms || !noms.length) return '';
+  if (noms.length === 1) return noms[0];
+  return noms.slice(0, -1).join(', ') + ' et ' + noms[noms.length - 1];
+}
+
 function normaliser(s) {
   return (s || '').toLowerCase()
     .replace(/œ/g, 'oe').replace(/æ/g, 'ae')
@@ -137,7 +143,7 @@ function buildMultiDogMenuPrompt(chiens, foyer, saison, ciblesKcal = {}) {
     }`;
   }).join(',\n');
 
-  const noms = chiens.map(c => c.prenom_chien || 'ce chien').join(' et ');
+  const noms = listeNoms(chiens.map(c => c.prenom_chien || 'ce chien'));
   const equipement = Array.isArray(foyer.equipement) ? foyer.equipement.join(', ') : 'standard';
   const coursesOu = Array.isArray(foyer.courses_ou) ? foyer.courses_ou.join(', ') : 'non renseigné';
 
@@ -379,8 +385,8 @@ function buildEmailMenuHtml(foyer, chiens, menuData, saison, ciblesKcal = {}) {
   chiens.forEach(c => { chienMap[c.id] = c; });
 
   const pluriel = menuChiens.length > 1;
-  const noms = menuChiens.map(mc => (chienMap[mc.chien_id]?.prenom_chien || 'Chien')).join(' &amp; ');
-  const nomsDisplay = menuChiens.map(mc => (chienMap[mc.chien_id]?.prenom_chien || 'Chien')).join(' & ');
+  const nomsDisplay = listeNoms(menuChiens.map(mc => (chienMap[mc.chien_id]?.prenom_chien || 'Chien')));
+  const noms = nomsDisplay.replace(/&/g, '&amp;');
 
   const stepsHtml = batch_cooking_commun.map(s => `${s.n}. ${s.text}`).join('<br>');
   const coursesHtml = courses_commune
@@ -532,4 +538,4 @@ function buildProchesAlert(chien, recette) {
   </table>`;
 }
 
-module.exports = { getSaison, getLabelSemaine, buildMultiDogMenuPrompt, ajusterRations, buildEmailMenuHtml };
+module.exports = { getSaison, getLabelSemaine, listeNoms, buildMultiDogMenuPrompt, ajusterRations, buildEmailMenuHtml };
