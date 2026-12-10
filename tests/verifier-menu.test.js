@@ -365,6 +365,75 @@ test('Recette avec "soigner" dans la note (refusée)', () => {
     `Raison vocabulaire manquante: ${raisons.join('; ')}`);
 });
 
+// ── Schnauzer nain en décembre (oxalate prime sur la saison) ─────────────────
+console.log('\n── Schnauzer nain en décembre — oxalate prime sur saison ──');
+
+const schnauzer   = { id: 'sch1', race: 'schnauzer nain', poids: 7, allergies: [] };
+const ciblesSch   = { sch1: 400 };
+
+test('Schnauzer nain dec + epinards (refusé — oxalate, même si de saison)', () => {
+  // En décembre, epinards figurent dans CALENDRIER[12] → legumeFraisHorsSaison retourne null.
+  // La règle race-oxalate doit quand même les refuser.
+  const mc = buildMcRace({
+    chien_id: 'sch1',
+    ings: [
+      ['agneau maigre',   200],
+      ['epinards frais',   80],
+      ['carotte',          60],
+      ['huile de colza',   10],
+      ['CMV adulte',        5],
+    ],
+  });
+  const { ok, raisons } = verifierMenu(mc, schnauzer, ciblesSch, 12);
+  assert(!ok, 'Attendu ECHEC mais vérification passée');
+  assert(raisons.some(r => r.includes('Oxalate') && r.includes('pinard')),
+    `Raison oxalate/epinards manquante: ${raisons.join('; ')}`);
+  assert(!raisons.some(r => r.includes('hors saison') && r.includes('pinard')),
+    'epinards ne doivent pas déclencher "hors saison" en décembre');
+});
+
+// ── Chien sous traitement — plantes interdites ───────────────────────────────
+console.log('\n── Chien sous traitement — plante dans la recette ──');
+
+const chienTraite  = { id: 'tra1', race: 'labrador', poids: 25, allergies: [], traitements: 'antiparasitaire' };
+const ciblesTra    = { tra1: 1100 };
+
+test('Labrador sous traitement + curcuma (refusé — plante interdite)', () => {
+  const mc = buildMcRace({
+    chien_id: 'tra1',
+    ings: [
+      ['bœuf maigre',    490],
+      ['patate douce',   120],
+      ['courgette',       50],
+      ['curcuma',          2],
+      ['huile de colza',  15],
+      ['CMV adulte',       5],
+    ],
+  });
+  const { ok, raisons } = verifierMenu(mc, chienTraite, ciblesTra, 7);
+  assert(!ok, 'Attendu ECHEC mais vérification passée');
+  assert(raisons.some(r => r.includes('Plante') && r.includes('curcuma')),
+    `Raison plante/curcuma manquante: ${raisons.join('; ')}`);
+});
+
+test('Labrador sans traitement + curcuma (accepté côté plante)', () => {
+  const chienSain = { id: 'san1', race: 'labrador', poids: 25, allergies: [] };
+  const mc = buildMcRace({
+    chien_id: 'san1',
+    ings: [
+      ['bœuf maigre',    490],
+      ['patate douce',   120],
+      ['courgette',       50],
+      ['curcuma',          2],
+      ['huile de colza',  15],
+      ['CMV adulte',       5],
+    ],
+  });
+  const { raisons } = verifierMenu(mc, chienSain, { san1: 1100 }, 7);
+  assert(!raisons.some(r => r.includes('Plante')),
+    `Plante refusée à tort sans traitement: ${raisons.join('; ')}`);
+});
+
 // ── Résultats ────────────────────────────────────────────────────────────────
 console.log(`\n${'─'.repeat(50)}`);
 console.log(`Résultat : ${passed} OK, ${failed} ÉCHEC`);
