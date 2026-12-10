@@ -270,6 +270,24 @@ console.log('\n=== Test ajustement ration ===\n');
   assertApprox(kcalApres, cible, 3, `kcal après ajustement ≈ 860 (calculé : ${Math.round(kcalApres)})`);
 }
 
+// ── hiverBoost ────────────────────────────────────────────────────────────────
+console.log('\n=== Tests energie.js — hiverBoost ===\n');
+
+{
+  // Labrador actif 25 kg : RER = 70 × 25^0,75 ≈ 70 × 11,18 = 782,7 | × 1,70 = 1330,6
+  // hiverBoost = × 1,10 → ≈ 1464
+  const base = besoinKcalJour({ poids: 25, age: '3 à 7 ans', sexe: 'mâle entier', activite: 'actif', objectifs: [] });
+  const boost = besoinKcalJour({ poids: 25, age: '3 à 7 ans', sexe: 'mâle entier', activite: 'actif', objectifs: [] }, { hiverBoost: true });
+  assertApprox(boost, base * 1.10, 2, `hiverBoost → +10 % (${base} → ${boost})`);
+  assert(boost > base, 'hiverBoost → kcal strictement supérieur à la base');
+}
+{
+  // Sans hiverBoost → résultat identique à l'appel sans opts
+  const a = besoinKcalJour({ poids: 20, age: '3 à 7 ans', sexe: 'mâle entier', activite: 'modéré', objectifs: [] });
+  const b = besoinKcalJour({ poids: 20, age: '3 à 7 ans', sexe: 'mâle entier', activite: 'modéré', objectifs: [] }, {});
+  assert(a === b, 'opts vide → résultat identique à sans opts');
+}
+
 // ── Résumé ─────────────────────────────────────────────────────────────────────
 console.log(`\n${passed + failed} tests : ${passed} passés, ${failed} échoués\n`);
 if (failed > 0) process.exit(1);

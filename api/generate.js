@@ -265,6 +265,10 @@ async function generateAndSend(data) {
   const t0 = Date.now();
   const saison = getSaison();
   const pm = data.poids ? Math.pow(parseFloat(data.poids), 0.75).toFixed(2) : 'à calculer';
+  const hiverBoost = reglesPourChien(
+    { activite: data.activite, environnement: data.environnement || '' },
+    new Date()
+  ).some(r => r.id === 'saison-hiver');
   const besoin = besoinKcalJour({
     poids:      data.poids,
     age:        data.age,
@@ -272,7 +276,7 @@ async function generateAndSend(data) {
     activite:   data.activite,
     objectifs:  mergeAutre(data.objectif, data.objectifAutre),
     poids_ideal: null,
-  });
+  }, { hiverBoost });
 
   const rapportResponse = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',

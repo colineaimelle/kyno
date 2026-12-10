@@ -1,6 +1,6 @@
 'use strict';
 
-const { reglesPourChien, matchRace, normaliserRace, saisonDuMois } = require('./regles');
+const { reglesPourChien, resoudreConflits, matchRace, normaliserRace, saisonDuMois } = require('./regles');
 
 let passed = 0, failed = 0;
 
@@ -46,8 +46,8 @@ console.log('\n=== Tests regles.js — reglesPourChien : saisons ===\n');
 }
 {
   const dec = new Date(2026, 11, 1); // décembre
-  const regles = reglesPourChien({ race: 'labrador', poids: 20, age: '3 à 7 ans' }, dec);
-  assert(hasRegle(regles, 'saison-hiver'),       'décembre → saison-hiver');
+  const regles = reglesPourChien({ race: 'labrador', poids: 20, age: '3 à 7 ans', activite: 'actif' }, dec);
+  assert(hasRegle(regles, 'saison-hiver'),       'décembre + actif → saison-hiver');
   assert(!hasRegle(regles, 'saison-printemps'), 'décembre → pas saison-printemps');
 }
 
@@ -73,13 +73,13 @@ console.log('\n=== Tests regles.js — reglesPourChien : dalmatien ===\n');
 console.log('\n=== Tests regles.js — reglesPourChien : schnauzer nain en décembre ===\n');
 
 {
-  // Schnauzer nain en décembre → oxalate + pancréas + diabète + hiver
+  // Schnauzer nain en décembre → oxalate + pancréas + diabète
   const dec = new Date(2026, 11, 1);
   const regles = reglesPourChien({ race: 'schnauzer nain', poids: 7, age: '3 à 7 ans' }, dec);
   assert(hasRegle(regles, 'race-oxalate'),  'schnauzer nain → oxalate');
   assert(hasRegle(regles, 'race-pancreas'), 'schnauzer nain → pancréas');
   assert(hasRegle(regles, 'race-diabete'),  'schnauzer nain → diabète');
-  assert(hasRegle(regles, 'saison-hiver'),  'schnauzer nain décembre → hiver');
+  assert(!hasRegle(regles, 'saison-hiver'), 'schnauzer nain sédentaire → pas de hiver-boost');
 }
 
 console.log('\n=== Tests regles.js — reglesPourChien : plantes bloquées si traitement ===\n');
@@ -163,6 +163,73 @@ console.log('\n=== Tests regles.js — reglesPourChien : soucis ===\n');
     new Date(2026, 5, 1)
   );
   assert(hasRegle(regles, 'souci-constipation'), 'digestion Constipation → souci-constipation');
+}
+
+console.log('\n=== Tests regles.js — saison-hiver conditionnel ===\n');
+
+{
+  const dec = new Date(2026, 11, 1);
+  // Actif → règle émise
+  const actif = reglesPourChien({ race: 'labrador', poids: 25, age: '3 à 7 ans', activite: 'actif' }, dec);
+  assert(hasRegle(actif, 'saison-hiver'), 'labrador actif décembre → saison-hiver');
+
+  // Très actif → règle émise
+  const tresActif = reglesPourChien({ race: 'labrador', poids: 25, age: '3 à 7 ans', activite: 'très actif' }, dec);
+  assert(hasRegle(tresActif, 'saison-hiver'), 'labrador très actif décembre → saison-hiver');
+
+  // Sédentaire → règle absente
+  const sed = reglesPourChien({ race: 'labrador', poids: 25, age: '3 à 7 ans', activite: 'sédentaire' }, dec);
+  assert(!hasRegle(sed, 'saison-hiver'), 'labrador sédentaire décembre → pas de saison-hiver');
+
+  // Environnement extérieur → règle émise même sans activite
+  const ext = reglesPourChien({ poids: 15, age: '3 à 7 ans', environnement: 'extérieur' }, dec);
+  assert(hasRegle(ext, 'saison-hiver'), 'environnement extérieur décembre → saison-hiver');
+
+  // Contrôle hiver_boost_kcal présent dans la règle
+  const r = actif.find(r => r.id === 'saison-hiver');
+  assert(r && r.controle && r.controle.hiver_boost_kcal, 'saison-hiver → controle.hiver_boost_kcal true');
+}
+
+console.log('\n=== Tests regles.js — resoudreConflits ===\n');
+
+{
+  const dec = new Date(2026, 11, 1);
+
+  // Labrador actif (pas de restriction graisse) → "lipides" dans le prompt
+  const labActif = reglesPourChien({ race: 'labrador', poids: 25, age: '3 à 7 ans', activite: 'actif' }, dec);
+  const rHiverLab = labActif.find(r => r.id === 'saison-hiver');
+  assert(rHiverLab && rHiverLab.consigneMenu.includes('lipides'),
+    'labrador actif décembre → consigne "lipides"');
+  assert(rHiverLab && !rHiverLab.consigneMenu.includes('féculents'),
+    'labrador actif décembre → pas "féculents"');
+
+  // Berger allemand actif (race-digestion-sensible) → "féculents", pas "lipides"
+  const baActif = reglesPourChien({ race: 'berger allemand', poids: 30, age: '3 à 7 ans', activite: 'actif' }, dec);
+  const rHiverBa = baActif.find(r => r.id === 'saison-hiver');
+  assert(rHiverBa, 'berger allemand actif décembre → saison-hiver présente');
+  assert(rHiverBa && rHiverBa.consigneMenu.includes('féculents'),
+    'berger allemand actif décembre → conflit résolu : "féculents"');
+  assert(rHiverBa && !rHiverBa.consigneMenu.includes('lipides'),
+    'berger allemand actif décembre → "lipides" absent du prompt');
+
+  // resoudreConflits ne mute pas la règle originale dans REGLES
+  const { REGLES } = require('./regles');
+  const original = REGLES.find(r => r.id === 'saison-hiver');
+  assert(original.consigneMenu.includes('lipides'), 'règle originale REGLES non mutée');
+
+  // resoudreConflits appelé directement
+  const fakeRegles = [
+    { id: 'race-pancreas', consigneMenu: 'viandes maigres' },
+    { id: 'saison-hiver', consigneMenu: "lipides. Servir tiède." },
+  ];
+  const resolus = resoudreConflits(fakeRegles);
+  assert(!resolus.find(r => r.id === 'saison-hiver').consigneMenu.includes('lipides'),
+    'resoudreConflits(race-pancreas+hiver) → lipides remplacé');
+  assert(resolus.find(r => r.id === 'saison-hiver').consigneMenu.includes('féculents'),
+    'resoudreConflits(race-pancreas+hiver) → féculents présent');
+  // Pas de conflit → liste inchangée (même référence)
+  const sansPancreas = [{ id: 'saison-hiver', consigneMenu: 'lipides' }];
+  assert(resoudreConflits(sansPancreas) === sansPancreas, 'sans conflit → liste retournée telle quelle');
 }
 
 // ── Résumé ─────────────────────────────────────────────────────────────────────

@@ -17,6 +17,7 @@
 
 const { getSaison, buildMultiDogMenuPrompt, ajusterRations } = require('./menuGen');
 const { besoinKcalJour } = require('./energie');
+const { reglesPourChien } = require('./regles');
 const { verifierMenu }   = require('./verifierMenu');
 const { kcalTotale }     = require('./calories');
 
@@ -124,7 +125,9 @@ async function genererMenuFoyer(chiens, foyer, options = {}) {
   // 1. Cibles énergétiques
   const ciblesKcal = {};
   for (const c of chiens) {
-    const besoin = besoinKcalJour(c);
+    const reglesC = reglesPourChien(c, new Date());
+    const hiverBoost = reglesC.some(r => r.id === 'saison-hiver');
+    const besoin = besoinKcalJour(c, { hiverBoost });
     if (besoin) {
       ciblesKcal[c.id] = besoin;
       console.log(`[energie] ${c.prenom_chien||c.id} — cible : ${besoin} kcal/jour`);

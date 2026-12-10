@@ -229,10 +229,12 @@ const REGLES = [
   {
     id: 'saison-hiver',
     declencheur: { type: 'saison', saison: 'hiver' },
-    consigneMenu: "Chien qui vit dehors ou très actif : +10 % d'énergie via les lipides. Chien d'intérieur : pas d'augmentation",
+    // Ne s'applique qu'aux chiens actifs/très actifs ou vivant en extérieur.
+    // La hausse de 10 % est calculée dans besoinKcalJour (controle.hiver_boost_kcal).
+    consigneMenu: "+10 % d'énergie calculé sur la cible kcal — apport via les lipides. Servir tiède.",
     conseilProprietaire: 'Servir tiède, jamais chaud',
     preuve: 'etabli',
-    controle: null,
+    controle: { hiver_boost_kcal: true },
   },
 
   // ── Comportements ──────────────────────────────────────────────────────────
@@ -559,6 +561,24 @@ const REGLE_GARDE_PLANTES = {
   controle: null,
 };
 
+// ── Résolution de conflits ─────────────────────────────────────────────────────
+// Règle : une restriction l'emporte toujours sur un ajout.
+// Si race-pancreas, race-digestion-sensible ou souci-selles-molles est active,
+// l'apport hivernal vient des féculents, pas des lipides.
+const IDS_RESTRICTION_GRAISSES = new Set([
+  'race-pancreas', 'race-digestion-sensible', 'souci-selles-molles',
+]);
+
+function resoudreConflits(regles) {
+  if (!regles.some(r => IDS_RESTRICTION_GRAISSES.has(r.id))) return regles;
+  return regles.map(r => {
+    if (r.id !== 'saison-hiver') return r;
+    return Object.assign({}, r, {
+      consigneMenu: r.consigneMenu.replace(/lipides/g, 'féculents'),
+    });
+  });
+}
+
 // ── Fonction principale ────────────────────────────────────────────────────────
 
 // chien   : objet profil chien (champs Supabase ou quiz)
@@ -588,7 +608,16 @@ function reglesPourChien(chien, date) {
     switch (decl.type) {
 
       case 'saison':
-        if (decl.saison === saison) resultat.push(regle);
+        if (decl.saison !== saison) break;
+        if (decl.saison === 'hiver') {
+          // Ne s'envoie qu'aux chiens actifs/très actifs ou vivant en extérieur.
+          const actNorm = normaliser(chien.activite || '');
+          const actif = actNorm === 'actif' || actNorm === 'tres actif';
+          const ext = normaliser(chien.environnement || '').includes('exterieur');
+          if (actif || ext) resultat.push(regle);
+        } else {
+          resultat.push(regle);
+        }
         break;
 
       case 'comportement':
@@ -644,11 +673,12 @@ function reglesPourChien(chien, date) {
 
   if (bloquees) resultat.push(REGLE_GARDE_PLANTES);
 
-  return resultat;
+  return resoudreConflits(resultat);
 }
 
 module.exports = {
   reglesPourChien,
+  resoudreConflits,
   matchRace,
   normaliserRace,
   saisonDuMois,

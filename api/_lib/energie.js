@@ -56,8 +56,9 @@ function seuilSenior(poidsRef) {
 }
 
 // chien : { poids, poids_ideal?, age, sexe, activite, objectifs[] }
+// opts  : { hiverBoost? } — si true, applique +10 % (chien actif/extérieur en hiver)
 // Retourne les kcal/jour arrondis, ou null si données insuffisantes.
-function besoinKcalJour(chien) {
+function besoinKcalJour(chien, opts = {}) {
   const poids = parseFloat(chien.poids) || 0;
   if (poids <= 0) return null;
 
@@ -103,6 +104,8 @@ function besoinKcalJour(chien) {
     kcal = Math.max(kcal, rer);
     kcal = Math.min(kcal, 2.2 * rer);
   }
+
+  if (opts.hiverBoost) kcal *= 1.10;
 
   return Math.round(kcal);
 }
