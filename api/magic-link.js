@@ -4,8 +4,11 @@
 // et génère le menu (synchrone — Vercel peut tuer le process avant la fin
 // d'un traitement fire-and-forget lancé après la réponse HTTP, donc on attend).
 
-const SITE_URL = process.env.SITE_URL || (process.env.VERCEL_URL ? 'https://' + process.env.VERCEL_URL : 'https://kyno.fr');
+const SITE_URL = process.env.SITE_URL
+  || (process.env.VERCEL_BRANCH_URL ? 'https://' + process.env.VERCEL_BRANCH_URL : null)
+  || (process.env.VERCEL_URL ? 'https://' + process.env.VERCEL_URL : 'https://kyno.fr');
 const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'colinemngl@gmail.com';
+function capitalize(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
 const ALERT_EMAIL   = process.env.ALERT_EMAIL   || CONTACT_EMAIL;
 const { genererMenuFoyer }   = require('./_lib/genererMenuChien');
 const { enregistrerMenuChien } = require('./_lib/enregistrerMenuChien');
@@ -143,7 +146,7 @@ module.exports = async function handler(req, res) {
         email: email,
         create_user: true,
         options: {
-          email_redirect_to: redirectTo || 'https://project-jlc6z.vercel.app/espace-client.html'
+          email_redirect_to: redirectTo || `${SITE_URL}/espace-client.html`
         }
       })
     });
@@ -266,6 +269,7 @@ ${bodyHtml}
 
 // ── EMAIL MENU ────────────────────────────────────────────
 async function sendEmailMenu(email, prenom, menuData) {
+  prenom = capitalize(prenom);
   await fetch('https://api.brevo.com/v3/smtp/email', {
     method: 'POST',
     headers: {
@@ -273,7 +277,7 @@ async function sendEmailMenu(email, prenom, menuData) {
       'api-key': process.env.BREVO_API_KEY
     },
     body: JSON.stringify({
-      sender: { name: 'Kyno', email: 'colinemngl@gmail.com' },
+      sender: { name: 'Kyno', email: CONTACT_EMAIL },
       to: [{ email, name: prenom }],
       subject: `Le menu de la semaine de ${prenom}`,
       htmlContent: buildEmailMenuHtml(prenom, menuData)

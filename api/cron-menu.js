@@ -6,8 +6,11 @@ const { getSaison, buildEmailMenuHtml }  = require('./_lib/menuGen');
 const { genererMenuFoyer }               = require('./_lib/genererMenuChien');
 const { enregistrerMenuChien }           = require('./_lib/enregistrerMenuChien');
 
-const SITE_URL = process.env.SITE_URL || (process.env.VERCEL_URL ? 'https://' + process.env.VERCEL_URL : 'https://kyno.fr');
+const SITE_URL = process.env.SITE_URL
+  || (process.env.VERCEL_BRANCH_URL ? 'https://' + process.env.VERCEL_BRANCH_URL : null)
+  || (process.env.VERCEL_URL ? 'https://' + process.env.VERCEL_URL : 'https://kyno.fr');
 const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'colinemngl@gmail.com';
+function capitalize(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
 const { detecterTermeNonNie } = require('./_lib/allergenes');
 
 // ── HELPERS TIMEZONE ──────────────────────────────────────────
@@ -286,8 +289,8 @@ function getIsoWeek() {
 // ── EMAIL MENU ────────────────────────────────────────────────
 async function sendEmailMenu(foyer, chiens, menuData, saison, ciblesKcal = {}) {
   const prenom = chiens.length === 1
-    ? (chiens[0].prenom_chien || 'ton chien')
-    : chiens.map(c => c.prenom_chien || 'Chien').join(' & ');
+    ? capitalize(chiens[0].prenom_chien || 'ton chien')
+    : chiens.map(c => capitalize(c.prenom_chien || 'Chien')).join(' & ');
 
   const emailRes = await fetch('https://api.brevo.com/v3/smtp/email', {
     method: 'POST',
@@ -296,7 +299,7 @@ async function sendEmailMenu(foyer, chiens, menuData, saison, ciblesKcal = {}) {
       'api-key': process.env.BREVO_API_KEY
     },
     body: JSON.stringify({
-      sender: { name: 'Kyno', email: 'colinemngl@gmail.com' },
+      sender: { name: 'Kyno', email: CONTACT_EMAIL },
       to: [{ email: foyer.email, name: prenom }],
       subject: `Le menu de la semaine de ${prenom}`,
       htmlContent: buildEmailMenuHtml(foyer, chiens, menuData, saison, ciblesKcal)
@@ -318,7 +321,7 @@ async function sendEmailRelance(email, prenom) {
       'api-key': process.env.BREVO_API_KEY
     },
     body: JSON.stringify({
-      sender: { name: 'Kyno', email: 'colinemngl@gmail.com' },
+      sender: { name: 'Kyno', email: CONTACT_EMAIL },
       to: [{ email, name: prenom }],
       subject: `Des nouvelles de ${prenom} ?`,
       htmlContent: `<!DOCTYPE html>

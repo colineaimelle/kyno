@@ -6,8 +6,14 @@ const { waitUntil } = require('@vercel/functions');
 const { besoinKcalJour } = require('./_lib/energie');
 const { reglesPourChien } = require('./_lib/regles');
 
-const SITE_URL = process.env.SITE_URL || (process.env.VERCEL_URL ? 'https://' + process.env.VERCEL_URL : 'https://kyno.fr');
+const SITE_URL = process.env.SITE_URL
+  || (process.env.VERCEL_BRANCH_URL ? 'https://' + process.env.VERCEL_BRANCH_URL : null)
+  || (process.env.VERCEL_URL ? 'https://' + process.env.VERCEL_URL : 'https://kyno.fr');
 const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'colinemngl@gmail.com';
+
+const DATE_OUVERTURE = '2027-01-04';
+function capitalize(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
+function isPreLaunch() { return new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' }) < DATE_OUVERTURE; }
 
 // ── HELPER : fusionner tableau + champ "autre" ─────────────
 function mergeAutre(arr, autre, excludeVals = []) {
@@ -392,6 +398,7 @@ module.exports = async function handler(req, res) {
 
 // ── EMAIL RAPPORT ──────────────────────────────────────────
 async function sendEmailRapport(email, prenom, rapport, data) {
+  prenom = capitalize(prenom);
   const saison = getSaison();
   const pm = data.poids ? Math.pow(parseFloat(data.poids), 0.75).toFixed(2) : null;
 
@@ -402,7 +409,7 @@ async function sendEmailRapport(email, prenom, rapport, data) {
     .replace(/^/, '<p style="margin:0 0 18px;">')
     .replace(/$/, '</p>');
 
-  const accessUrl = `https://project-jlc6z.vercel.app/acces.html?email=${encodeURIComponent(email)}`;
+  const accessUrl = `${SITE_URL}/acces.html?email=${encodeURIComponent(email)}`;
 
   const emailRes = await fetch('https://api.brevo.com/v3/smtp/email', {
     method: 'POST',
@@ -411,7 +418,7 @@ async function sendEmailRapport(email, prenom, rapport, data) {
       'api-key': process.env.BREVO_API_KEY
     },
     body: JSON.stringify({
-      sender: { name: 'Kyno', email: 'colinemngl@gmail.com' },
+      sender: { name: 'Kyno', email: CONTACT_EMAIL },
       to: [{ email, name: prenom }],
       subject: `Le rapport nutritionnel de ${prenom} est prêt`,
       htmlContent: buildEmailHtml(prenom, htmlRapport, accessUrl, data)
@@ -453,7 +460,9 @@ function buildEmailHtml(prenom, htmlContent, accessUrl, data = {}) {
           Le rapport nutritionnel de <span style="display:inline-block;background:#F27A9B;border:3px solid #451A36;border-radius:10px;padding:0 8px 2px;">${prenom}</span> est pr&ecirc;t
         </h1>
         <p style="margin:0 0 16px;font-size:16px;line-height:1.6;color:#451A36;font-family:Arial,Helvetica,sans-serif;">
-          Son profil complet t&apos;attend&nbsp;: ses besoins, son score sant&eacute;, ses menus de la semaine et ses compl&eacute;ments cibl&eacute;s.
+          ${isPreLaunch()
+            ? 'Son profil complet t&apos;attend&nbsp;: ses besoins, son score sant&eacute; et ses compl&eacute;ments cibl&eacute;s.'
+            : 'Son profil complet t&apos;attend&nbsp;: ses besoins, son score sant&eacute;, ses menus de la semaine et ses compl&eacute;ments cibl&eacute;s.'}
         </p>
         <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border:3px solid #451A36;border-radius:16px;overflow:hidden;margin:0 0 20px;">
           ${scoreRow}

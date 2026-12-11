@@ -106,7 +106,7 @@ async function _envoyerCopieMail(mc, chienOriginal) {
       'api-key': process.env.BREVO_API_KEY,
     },
     body: JSON.stringify({
-      sender: { name: 'Kyno', email: 'colinemngl@gmail.com' },
+      sender: { name: 'Kyno', email: to },
       to: [{ email: to, name: 'Kyno Admin' }],
       subject: sujet,
       htmlContent,

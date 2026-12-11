@@ -312,7 +312,7 @@ body{
     <div id="accessState">
       <span class="encart-narrateur">Derni&#232;re &#233;tape</span>
       <h1 class="titre-planche" style="margin-top:14px;">Ton menu <span class="sticker-rose">t&#8217;attend.</span></h1>
-      <p class="sous-titre" style="margin-top:4px;">Un clic et on t&#8217;envoie ton lien de connexion s&#233;curis&#233;. Ton menu de la semaine se pr&#233;pare pendant ce temps.</p>
+      <p id="acces-sous-titre" class="sous-titre" style="margin-top:4px;">Un clic et on t&#8217;envoie ton lien de connexion s&#233;curis&#233;. Ton menu de la semaine se pr&#233;pare pendant ce temps.</p>
 
       <div style="margin-top:4px;">
         <button class="btn-main" id="accessBtn" onclick="handleAccess()">
@@ -347,7 +347,7 @@ body{
 
     <div class="confirm" id="confirmState">
       <span class="pastille-ok">&#10003; Lien envoy&#233;</span>
-      <h2 class="titre-planche">Ton menu se pr&#233;pare !</h2>
+      <h2 id="confirm-titre" class="titre-planche">Ton menu se pr&#233;pare !</h2>
       <p class="steps-titre">Voici comment acc&#233;der &#224; ton espace :</p>
       <div class="steps">
         <div class="step">
@@ -442,7 +442,7 @@ body{
     document.getElementById('bulleAcces').classList.remove('d-none');
     const btn = document.getElementById('accessBtn');
     btn.disabled = false;
-    btn.querySelector('span').textContent = 'Accéder à mon espace et mon menu';
+    btn.querySelector('span').textContent = PRE_LAUNCH ? 'Accéder à mon espace' : 'Accéder à mon espace et mon menu';
   }
 
   function showError(message) {
@@ -456,11 +456,19 @@ body{
   }
 
   var DATE_OUVERTURE = '2027-01-04';
+  var PRE_LAUNCH = false;
   (function() {
     var parisNow = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
     if (parisNow >= DATE_OUVERTURE) return;
+    PRE_LAUNCH = true;
     document.getElementById('acces-postouv').style.display = 'none';
     document.getElementById('acces-preouvs').style.display = 'block';
+    var st = document.getElementById('acces-sous-titre');
+    if (st) st.textContent = 'Un clic et on t’envoie ton lien de connexion sécurisé.';
+    var ct = document.getElementById('confirm-titre');
+    if (ct) ct.textContent = 'Ton profil se prépare !';
+    var btnSpan = document.querySelector('#accessBtn span');
+    if (btnSpan) btnSpan.textContent = 'Accéder à mon espace';
   })();
 
   async function wlInscrireAcces(evt) {
