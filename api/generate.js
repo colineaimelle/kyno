@@ -7,6 +7,37 @@ const { besoinKcalJour } = require('./_lib/energie');
 const { reglesPourChien } = require('./_lib/regles');
 const { genererJeton } = require('./_lib/connexion-jeton');
 
+// ── TOOL — rapport nutritionnel (outil forcé) ───────────────
+const TOOL_RAPPORT = {
+  name: 'rapport_nutritionnel',
+  description: 'Retourne le rapport nutritionnel complet et les points clés. Les points clés respectent les mêmes règles que le rapport : pas de "naturopathie", pas de promesse de soin ; verbes : "soutenir", "favoriser", "accompagner".',
+  input_schema: {
+    type: 'object',
+    properties: {
+      rapport_markdown: {
+        type: 'string',
+        description: 'Rapport nutritionnel complet (600-800 mots) en markdown. Titres ## , **gras**.'
+      },
+      points_cles: {
+        type: 'array',
+        description: '3 à 5 points clés courts tirés du rapport.',
+        items: {
+          type: 'object',
+          properties: {
+            emoji:  { type: 'string', description: 'Un seul emoji' },
+            titre:  { type: 'string', description: 'Titre court (5 mots max)' },
+            texte:  { type: 'string', description: 'Explication courte (25 mots max)' }
+          },
+          required: ['emoji', 'titre', 'texte']
+        },
+        minItems: 3,
+        maxItems: 5
+      }
+    },
+    required: ['rapport_markdown', 'points_cles']
+  }
+};
+
 const SITE_URL = process.env.SITE_URL
   || (process.env.VERCEL_BRANCH_URL ? 'https://' + process.env.VERCEL_BRANCH_URL : null)
   || (process.env.VERCEL_URL ? 'https://' + process.env.VERCEL_URL : 'https://monkyno.fr');
@@ -94,7 +125,7 @@ async function getNextOrdreForEmail(email) {
   return rows.length ? (rows[0].ordre || 0) + 1 : 1;
 }
 
-async function saveChienToSupabase(email, data, ordre) {
+async function saveChienToSupabase(email, data, ordre, rapportHtml) {
   const intolerances      = mergeAutre(data.intolerances, data.intolerancesAutre, ['aucune']);
   const sensibilites      = mergeAutre(data.tracasQuotidiens, null, ['aucun']);
   const comportementArr   = Array.isArray(data.comportement)
@@ -125,7 +156,9 @@ async function saveChienToSupabase(email, data, ordre) {
     alimentation_actuelle: alimentation,
     objectifs:             JSON.stringify(objectifs),
     ordre,
-    actif: true,
+    actif:                 true,
+    rapport_html:          rapportHtml || null,
+    rapport_genere_le:     rapportHtml ? new Date().toISOString() : null,
   };
 
   const response = await fetch(`${process.env.SUPABASE_URL}/rest/v1/chien`, {
@@ -254,6 +287,16 @@ Structure :
 Note légale : Ce rapport est éducatif et ne remplace pas un avis vétérinaire.`;
 }
 
+// ── CONVERSION MARKDOWN → HTML ─────────────────────────────
+function rapportMarkdownToHtml(md) {
+  return (md || '')
+    .replace(/\n\n/g, '</p><p style="margin:0 0 18px;">')
+    .replace(/\n/g, '<br>')
+    .replace(/\*\*(.*?)\*\*/g, '<strong style="color:#451A36;">$1</strong>')
+    .replace(/^/, '<p style="margin:0 0 18px;">')
+    .replace(/$/, '</p>');
+}
+
 // ── JWT — email vérifié depuis le header Authorization ─────
 function getEmailFromJwt(authHeader) {
   if (!authHeader?.startsWith('Bearer ')) return null;
@@ -294,9 +337,11 @@ async function generateAndSend(data) {
     },
     body: JSON.stringify({
       model: 'claude-sonnet-4-6',
-      max_tokens: 4000,
+      max_tokens: 4096,
+      tools: [TOOL_RAPPORT],
+      tool_choice: { type: 'tool', name: 'rapport_nutritionnel' },
       system: buildRapportPrompt(data, saison, pm, besoin),
-      messages: [{ role: 'user', content: 'Génère le rapport nutritionnel.' }]
+      messages: [{ role: 'user', content: 'Génère le rapport nutritionnel et les points clés.' }]
     })
   });
 
@@ -306,7 +351,11 @@ async function generateAndSend(data) {
   }
 
   const rapportResult = await rapportResponse.json();
-  const rapport = rapportResult.content[0].text;
+  const toolBlock = rapportResult.content.find(b => b.type === 'tool_use');
+  const toolInput = toolBlock ? toolBlock.input : {};
+  const rapportMarkdown = toolInput.rapport_markdown || '';
+  const pointsCles = Array.isArray(toolInput.points_cles) ? toolInput.points_cles : [];
+  const rapportHtml = rapportMarkdownToHtml(rapportMarkdown);
 
   const prenomChien = data.prenom;
   const statut = data.plan === 'beta' ? 'beta' : 'waitlist';
@@ -315,8 +364,8 @@ async function generateAndSend(data) {
   const ordre = data.email ? await getNextOrdreForEmail(data.email) : 1;
 
   await Promise.all([
-    data.email ? sendEmailRapport(data.email, prenomChien, rapport, data) : Promise.resolve(),
-    data.email ? saveChienToSupabase(data.email, data, ordre) : Promise.resolve(),
+    data.email ? sendEmailRapport(data.email, prenomChien, rapportMarkdown, data, pointsCles) : Promise.resolve(),
+    data.email ? saveChienToSupabase(data.email, data, ordre, rapportHtml) : Promise.resolve(),
     (!ajoutChien && data.email) ? saveFoyerToSupabase(data, statut) : Promise.resolve(),
   ]);
 
@@ -398,17 +447,12 @@ module.exports = async function handler(req, res) {
 };
 
 // ── EMAIL RAPPORT ──────────────────────────────────────────
-async function sendEmailRapport(email, prenom, rapport, data) {
+async function sendEmailRapport(email, prenom, rapport, data, pointsCles) {
   prenom = capitalize(prenom);
   const saison = getSaison();
   const pm = data.poids ? Math.pow(parseFloat(data.poids), 0.75).toFixed(2) : null;
 
-  const htmlRapport = rapport
-    .replace(/\n\n/g, '</p><p style="margin:0 0 18px;">')
-    .replace(/\n/g, '<br>')
-    .replace(/\*\*(.*?)\*\*/g, '<strong style="color:#451A36;">$1</strong>')
-    .replace(/^/, '<p style="margin:0 0 18px;">')
-    .replace(/$/, '</p>');
+  const htmlRapport = rapportMarkdownToHtml(rapport);
 
   // Créer un jeton de connexion en un clic (valable 7 jours, usage unique)
   let accessUrl = `${SITE_URL}/acces.html?email=${encodeURIComponent(email)}`; // repli
@@ -443,7 +487,7 @@ async function sendEmailRapport(email, prenom, rapport, data) {
       sender: { name: 'Kyno', email: CONTACT_EMAIL },
       to: [{ email, name: prenom }],
       subject: `Le rapport nutritionnel de ${prenom} est prêt`,
-      htmlContent: buildEmailHtml(prenom, htmlRapport, accessUrl, data)
+      htmlContent: buildEmailHtml(prenom, htmlRapport, accessUrl, data, pointsCles || [])
     })
   });
   if (!emailRes.ok) {
@@ -453,7 +497,9 @@ async function sendEmailRapport(email, prenom, rapport, data) {
 }
 
 // ── TEMPLATE EMAIL ─────────────────────────────────────────
-function buildEmailHtml(prenom, htmlContent, accessUrl, data = {}) {
+function htmlEsc(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+function buildEmailHtml(prenom, htmlContent, accessUrl, data = {}, pointsCles = []) {
   const scoreMatch = (htmlContent || '').match(/score\s*sant[ée]\s*[:=]\s*(\d+)/i)
     || (htmlContent || '').match(/(\d{2,3})\s*\/\s*100/);
   const scoreSante = scoreMatch ? scoreMatch[1] + '/100' : null;
@@ -461,6 +507,24 @@ function buildEmailHtml(prenom, htmlContent, accessUrl, data = {}) {
   const scoreRow = scoreSante
     ? `<tr><td style="padding:11px 16px;background:#DDF3F1;font-weight:700;font-size:15px;color:#451A36;font-family:Arial,Helvetica,sans-serif;">Score sant&eacute;&nbsp;&nbsp;&nbsp;<b>${scoreSante}</b></td></tr>`
     : '';
+
+  const pointsClesHtml = pointsCles.length ? `
+        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;">
+          <tr><td style="padding:0 0 10px;font-family:Arial,Helvetica,sans-serif;font-weight:700;font-size:14px;color:#451A36;">
+            Les points cl&eacute;s pour ${prenom}&nbsp;:
+          </td></tr>
+          ${pointsCles.map(pt => `<tr><td style="padding:0 0 8px;">
+            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#DDF3F1;border:2px solid #451A36;border-radius:12px;overflow:hidden;">
+              <tr>
+                <td style="width:46px;text-align:center;font-size:20px;padding:12px 6px 12px 14px;vertical-align:middle;">${htmlEsc(pt.emoji)}</td>
+                <td style="padding:11px 14px 11px 8px;vertical-align:middle;">
+                  <div style="font-family:Arial,Helvetica,sans-serif;font-weight:700;font-size:14px;color:#451A36;margin-bottom:3px;">${htmlEsc(pt.titre)}</div>
+                  <div style="font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#451A36;line-height:1.45;">${htmlEsc(pt.texte)}</div>
+                </td>
+              </tr>
+            </table>
+          </td></tr>`).join('')}
+        </table>` : '';
 
   return `<!DOCTYPE html>
 <html lang="fr">
@@ -495,10 +559,11 @@ function buildEmailHtml(prenom, htmlContent, accessUrl, data = {}) {
             M&eacute;thode&nbsp;&nbsp;&nbsp;<b>Ration m&eacute;nag&egrave;re individuelle</b>
           </td></tr>
         </table>
+        ${pointsClesHtml}
         <table cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;">
           <tr>
             <td bgcolor="#E5432F" style="border-radius:999px;border:3px solid #451A36;">
-              <a href="${accessUrl}" style="display:inline-block;padding:14px 26px;color:#FFF4E0;font-family:Arial,Helvetica,sans-serif;font-size:17px;font-weight:700;text-decoration:none;white-space:nowrap;">Voir le rapport de ${prenom}</a>
+              <a href="${accessUrl}" style="display:inline-block;padding:14px 26px;color:#FFF4E0;font-family:Arial,Helvetica,sans-serif;font-size:17px;font-weight:700;text-decoration:none;white-space:nowrap;">Lire tout le rapport de ${prenom}</a>
             </td>
           </tr>
         </table>

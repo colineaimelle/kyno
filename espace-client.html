@@ -571,6 +571,21 @@ h2{font-family:var(--font-titre);font-weight:400;font-synthesis:none;font-size:c
   .chat-panel{position:fixed;left:0;right:0;bottom:0;width:100%;max-width:100%;border-radius:24px 24px 0 0;border-bottom:none;bottom:0;animation:kslideup .3s cubic-bezier(.22,.61,.36,1);}
   @keyframes kslideup{from{transform:translateY(100%)}to{transform:translateY(0)}}
 }
+/* ─── RAPPORT ─── */
+.rapport-wrap{background:#451A36;padding:12px;border-radius:14px;}
+.rapport-inner{background:#FFF4E0;border-radius:8px;padding:28px 32px;}
+.rapport-header{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap;}
+.rapport-titre{font-family:var(--font-titre);font-weight:400;font-synthesis:none;font-size:clamp(20px,2.5vw,26px);color:#451A36;margin:0;line-height:1.1;}
+.rapport-date{font:400 12px/1 var(--font-texte),sans-serif;color:#6E4A63;white-space:nowrap;}
+.rapport-html-body{font:400 15px/1.6 var(--font-texte),sans-serif;color:#451A36;}
+.rapport-html-body p{margin:0 0 14px !important;}
+.rapport-html-body strong{color:#451A36;font-family:var(--font-texte);}
+.rapport-pending{display:flex;flex-direction:column;align-items:center;gap:14px;background:#FFF4E0;border:2px dashed #E8DCC6;border-radius:20px;padding:48px 28px;text-align:center;}
+.rapport-pending-icon{width:48px;height:48px;border-radius:50%;background:#DDF3F1;border:2px solid #17706C;display:flex;align-items:center;justify-content:center;}
+.rapport-pending-title{font:700 18px/1 var(--font-texte),sans-serif;color:#451A36;}
+.rapport-pending-sub{font:400 13px/1.5 var(--font-texte),sans-serif;color:#6E4A63;max-width:360px;}
+@media(max-width:768px){.rapport-inner{padding:18px 16px;}}
+
 /* Rétractation et résiliation (§4) */
 .abo-actions{display:flex;flex-direction:column;gap:10px;align-items:flex-end;}
 .btn-retractation{background:#FFF4E0;color:#E5432F;border:2px solid #E5432F;border-radius:999px;padding:10px 18px;font:700 13px/1 var(--font-texte),sans-serif;cursor:pointer;}
@@ -963,6 +978,12 @@ h2{font-family:var(--font-titre);font-weight:400;font-synthesis:none;font-size:c
     </div>
   </section>
 
+  <!-- ═══ RAPPORT ═══ -->
+  <section id="sectionRapport">
+    <h2>Son <span class="ky-sticker">rapport</span></h2>
+    <div id="rapportContent"></div>
+  </section>
+
   <!-- ═══ KYNO+ ═══ -->
   <section class="kynoplus-section">
     <h2>Avec <span class="ky-sticker-turquoise">Kyno+</span></h2>
@@ -1252,7 +1273,9 @@ const DEMO_PROFILE = {
     { score: 84, label: 'Semaine du 3 juin', note: 'Menu poulet & courge, pelage en nette amélioration' },
     { score: 81, label: 'Semaine du 27 mai', note: 'Menu bœuf & carotte, digestion stabilisée' },
     { score: 78, label: 'Semaine du 20 mai', note: 'Premier menu Kyno, transition réussie' }
-  ]
+  ],
+  rapport_genere_le: new Date(Date.now() - 1000*60*60*24*5).toISOString(),
+  rapport_html: '<p style="margin:0 0 18px;"><strong style="color:#451A36;">Viva, une épagneule au potentiel nutritionnel à libérer</strong></p><p style="margin:0 0 18px;">À 18 mois, Viva est dans la fleur de l\'âge — un corps en plein développement musculaire, une énergie débordante et un pelage qui mérite toute ton attention. Son profil d\'épagneul actif stérilisé appelle une nutrition précise : des protéines de qualité, des oméga-3 en quantité, et une surveillance des articulations dès maintenant pour soutenir ses années de course.</p><p style="margin:0 0 18px;"><strong style="color:#451A36;">## Besoin énergétique</strong></p><p style="margin:0 0 18px;">Son besoin estimé est de 760 kcal/jour. Ce chiffre tient compte de son niveau d\'activité très élevé et de son statut de femelle stérilisée. La stérilisation ralentit légèrement le métabolisme de base — d\'où l\'importance d\'un plan précis plutôt qu\'une ration au feeling.</p><p style="margin:0 0 18px;"><strong style="color:#451A36;">## Ce qui manque dans son alimentation actuelle</strong></p><p style="margin:0 0 18px;">Sa ration ménagère cuite actuelle est une excellente base, mais elle est probablement pauvre en oméga-3 (EPA/DHA), en vitamine E et en calcium. Ces trois carences sont les plus fréquentes dans les rations faites maison — et les plus visibles sur le pelage et les articulations à long terme.</p><p style="margin:0 0 18px;"><strong style="color:#451A36;">## Compléments prioritaires</strong></p><p style="margin:0 0 18px;">1. Huile de saumon : 3 ml/jour pour soutenir le pelage, la peau et l\'inflammation articulaire.<br>2. CMV (complément minéral-vitaminé) : 3 g/jour, indispensable en ration ménagère complète.<br>3. Vitamine E : 1 UI/kg PM/jour — toujours associée aux oméga-3 pour en préserver l\'efficacité.</p><p style="margin:0 0 18px;"><strong style="color:#451A36;">## Aliments à éviter absolument</strong></p><p style="margin:0 0 18px;">Raisin, oignon, ail, poireau, chocolat, xylitol, os cuits, avocat, macadamia — et bien sûr le poulet, auquel Viva est allergique.</p><p style="margin:0 0 18px;"><em>Note légale : Ce rapport est éducatif et ne remplace pas un avis vétérinaire.</em></p>'
 };
 
 // ═══════════════════════════════════════════════════════════
@@ -1345,6 +1368,7 @@ function renderAll(p) {
   renderCourses(p);
   renderSavings(p);
   renderPastWeeks(p);
+  renderRapport(p);
 
   // message d'accueil chat (si pas d'historique)
   if (!Array.isArray(p.chat_history) || !p.chat_history.length) {
@@ -2002,6 +2026,37 @@ function renderPastWeeks(p) {
   }).join('') : '<span class="empty-note">Aucun menu précédent pour le moment.</span>';
 }
 function reviewWeek(label) { toggleChat(true); addMessage('user', `Je veux revoir le menu : ${label}`); setTimeout(() => addMessage('ia', `Bien sûr ! Je te renvoie le détail du menu « ${label} » par email tout de suite. Tu veux que je le réutilise cette semaine ?`), 700); }
+
+function renderRapport(p) {
+  const el = document.getElementById('rapportContent');
+  if (!el) return;
+  if (!p.rapport_html) {
+    el.innerHTML = '<div class="rapport-pending">' +
+      '<div class="rapport-pending-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#17706C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"></path><polyline points="14 2 14 8 20 8"></polyline></svg></div>' +
+      '<p class="rapport-pending-title">Rapport en cours de génération</p>' +
+      '<p class="rapport-pending-sub">Le rapport nutritionnel personnalisé de ' + esc(cap(p.prenom_chien || 'ton chien')) + ' sera disponible ici dès réception de l\'e-mail.</p>' +
+      '</div>';
+    return;
+  }
+  const nom = cap(p.prenom_chien || '') || 'ton chien';
+  var dateStr = '';
+  if (p.rapport_genere_le) {
+    try {
+      const d = new Date(p.rapport_genere_le);
+      const mois = ['jan.','fév.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'][d.getMonth()];
+      dateStr = 'Généré le ' + (d.getDate() === 1 ? '1er' : d.getDate()) + ' ' + mois + ' ' + d.getFullYear();
+    } catch(e) {}
+  }
+  el.innerHTML = '<div class="rapport-wrap">' +
+    '<div class="rapport-inner">' +
+    '<div class="rapport-header">' +
+    '<p class="rapport-titre">Rapport nutritionnel de ' + esc(nom) + '</p>' +
+    (dateStr ? '<span class="rapport-date">' + dateStr + '</span>' : '') +
+    '</div>' +
+    '<div class="rapport-html-body">' + p.rapport_html + '</div>' +
+    '</div>' +
+    '</div>';
+}
 
 function _showNoDogState() {
   const ls = document.getElementById('loadingScreen');
