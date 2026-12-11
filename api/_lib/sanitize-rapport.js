@@ -2,6 +2,12 @@
 
 const ALLOWED_TAGS = new Set(['h2','h3','p','ul','ol','li','strong','em','br']);
 
+function stripEmojis(str) {
+  return String(str || '')
+    .replace(/\p{Extended_Pictographic}[\u{FE0E}\u{FE0F}\u{20E3}\u{1F3FB}-\u{1F3FF}\u{200D}]*/gu, '')
+    .replace(/[\u{FE0E}\u{FE0F}\u{200D}]/gu, '');
+}
+
 function sanitizeRapportHtml(html) {
   if (!html) return '';
   let s = String(html);
@@ -22,4 +28,4 @@ function sanitizeRapportHtml(html) {
   return s;
 }
 
-module.exports = { sanitizeRapportHtml };
+module.exports = { sanitizeRapportHtml, stripEmojis };

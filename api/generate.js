@@ -6,7 +6,7 @@ const { waitUntil } = require('@vercel/functions');
 const { besoinKcalJour } = require('./_lib/energie');
 const { reglesPourChien } = require('./_lib/regles');
 const { genererJeton } = require('./_lib/connexion-jeton');
-const { sanitizeRapportHtml } = require('./_lib/sanitize-rapport');
+const { sanitizeRapportHtml, stripEmojis } = require('./_lib/sanitize-rapport');
 
 // ── TOOL — rapport nutritionnel (outil forcé) ───────────────
 const TOOL_RAPPORT = {
@@ -241,8 +241,12 @@ function buildRapportPrompt(data, saison, pm, besoin) {
 
   const besoinStr = besoin ? `**${besoin} kcal/jour**` : '(calculer depuis le poids)';
 
+  const pronominChien = (data.sexe && data.sexe.toLowerCase().includes('femelle')) ? 'elle' : 'lui';
+
   return `Tu es Kyno, expert en nutrition canine individualisée basé sur les références NRC 2006 et FEDIAF 2023. Ton ton est chaleureux, expert et direct. Tu tutoies le propriétaire et parles du chien par son prénom "${nom}". Tu ne donnes JAMAIS de quantités en grammes dans ce rapport — uniquement dans le menu séparé.
 N'utilise jamais le mot « naturopathie ». Pour les bénéfices : « soutenir », « favoriser », « accompagner » — jamais « soigner », « guérir », « prévenir la maladie ». Si un symptôme dure (selles anormales > 48 h, vomissements répétés, démangeaisons persistantes) : renvoie vers le vétérinaire.
+N'utilise JAMAIS l'écriture inclusive du type « attentif(ve) » : emploie des tournures neutres (ex. « Observe ses mouvements… »).
+N'utilise AUCUN emoji dans le rapport ni dans l'encadré En bref.
 
 ## PROFIL DE ${nom.toUpperCase()}
 - Prénom : ${nom}
@@ -274,6 +278,7 @@ N'utilise jamais le mot « naturopathie ». Pour les bénéfices : « soutenir �
 
 ## BESOIN ÉNERGÉTIQUE — VALEUR FIXE
 ⚠️ CONSIGNE IMPÉRATIVE : le besoin journalier de ${nom} est ${besoinStr}. Cette valeur est calculée par le moteur de Kyno (RER × coefficient activité/statut, NRC 2006). Tu DOIS afficher EXACTEMENT cette valeur dans la section 3. NE LA RECALCULE PAS depuis le poids brut — le calcul est déjà fait.
+Pour la carte calories dans l'encadré En bref, formule exacte : « ${besoin ? besoin + ' kcal/jour, son repère quotidien' : '[X] kcal/jour, son repère quotidien'} » — jamais « pas un de plus ».
 
 ## AJUSTEMENTS NUTRITIONNELS POUR ${nom.toUpperCase()}
 ${consignesMenu || '(aucun ajustement spécifique)'}
@@ -286,7 +291,8 @@ Pour chaque complément recommandé : indique QUOI et POURQUOI (justifié par le
 Rappel : oméga-3 + vitamine E ensemble, CMV obligatoire en ration ménagère.
 
 ## ALIMENTS INTERDITS
-Raisin, oignon/ail/poireau, chocolat, xylitol, os cuits, avocat, macadamia.${intolerances.length > 0 ? `\nIntolérances à éviter absolument : ${intolerances.join(', ')}.` : ''}${traitements !== 'aucun' ? `\nTraitements en cours (${traitements}) : vérifie les interactions possibles avec l'alimentation.` : ''}${maladies.length > 0 ? `\nMaladies diagnostiquées (${maladies.join(', ')}) : adapter le plan en conséquence et consulter le vétérinaire.` : ''}
+Raisin, oignon/ail/poireau, chocolat, xylitol, os cuits (risque d'éclats et de perforation digestive), avocat, macadamia.
+⚠️ Ne jamais conseiller ni mentionner les os crus — ils sont hors scope de ce rapport.${intolerances.length > 0 ? `\nIntolérances à éviter absolument : ${intolerances.join(', ')}.` : ''}${traitements !== 'aucun' ? `\nTraitements en cours (${traitements}) : vérifie les interactions possibles avec l'alimentation.` : ''}${maladies.length > 0 ? `\nMaladies diagnostiquées (${maladies.join(', ')}) : adapter le plan en conséquence et consulter le vétérinaire.` : ''}
 
 ## FORMAT DU RAPPORT (900-1200 mots, titres ## en français)
 
@@ -301,8 +307,8 @@ Portrait narratif de ${nom} en 3-5 lignes : race, âge, caractère, mode de vie.
 **## 3. Son énergie : combien il lui faut**
 Affiche EXACTEMENT ${besoinStr} (valeur fixe — ne recalcule pas). Explique simplement ce que ça signifie au quotidien, sans grammes.
 
-**## 4. Ce qui manque dans son alimentation actuelle**
-Analyse ce que l'alimentation actuelle (${alimentation.join(', ') || 'non renseignée'}) couvre et ce qui manque potentiellement.
+**## 4. Ce que l'alimentation peut améliorer pour ${pronominChien}**
+Leviers positifs liés au profil de ${nom} (alimentation actuelle : ${alimentation.join(', ') || 'non renseignée'}). Pas de critique des croquettes ni des marques, pas de mention de « sous-produits », pas d'affirmation générale sur leurs carences. Uniquement des axes d'amélioration concrets et positifs.
 
 **## 5. Ses besoins spécifiques**
 Ajustements nutritionnels liés à son profil précis (d'après les consignes ci-dessus).
@@ -326,11 +332,9 @@ Liste claire des aliments à bannir absolument. Rappel des intolérances et alle
 ⚠️ FORMULATION PRUDENTE OBLIGATOIRE : utilise "souvent", "chez beaucoup de chiens", "peut aider à", "on observe fréquemment". N'écris JAMAIS "effets documentés", JAMAIS de promesse ou garantie. Ce sont des observations fréquentes, pas des certitudes.
 
 **## 12. À retenir**
-Deux éléments obligatoires :
-- Rappel légal : "Ce rapport est un outil éducatif et ne remplace pas un avis vétérinaire. En cas de pathologie ou de traitement en cours, consulte ton vétérinaire avant tout changement alimentaire."
 ${isPreLaunch()
-    ? '- Invite à découvrir l\'espace Kyno pour consulter ce rapport complet, et à rejoindre la liste d\'attente pour le menu personnalisé. Ne promets PAS de menu immédiat.'
-    : '- Renvoie vers l\'espace Kyno pour découvrir le menu personnalisé de la semaine.'}`;
+    ? 'Invite à découvrir l\'espace Kyno pour consulter ce rapport complet, et à rejoindre la liste d\'attente pour le menu personnalisé. Ne promets PAS de menu immédiat. Ne répète PAS de mise en garde vétérinaire ici (elle figure déjà dans le pied de l\'email).'
+    : 'Renvoie vers l\'espace Kyno pour découvrir le menu personnalisé de la semaine. Ne répète PAS de mise en garde vétérinaire ici (elle figure déjà dans le pied de l\'email).'}`;
 }
 
 // ── CONVERSION MARKDOWN → HTML ─────────────────────────────
@@ -427,8 +431,10 @@ async function generateAndSend(data) {
 
   const toolBlock = rapportResult.content.find(b => b.type === 'tool_use');
   const toolInput = toolBlock ? toolBlock.input : {};
-  const rapportMarkdown = toolInput.rapport_markdown || '';
-  const enBref = Array.isArray(toolInput.en_bref) ? toolInput.en_bref : [];
+  const rapportMarkdown = stripEmojis(toolInput.rapport_markdown || '');
+  const enBref = Array.isArray(toolInput.en_bref)
+    ? toolInput.en_bref.map(pt => ({ titre: stripEmojis(pt.titre), texte: stripEmojis(pt.texte) }))
+    : [];
   const rapportHtml = sanitizeRapportHtml(buildEnBrefHtml(enBref) + rapportMarkdownToHtml(rapportMarkdown));
 
   const prenomChien = data.prenom;
@@ -492,8 +498,10 @@ async function generateRapportAndSend(data, ordre) {
 
   const toolBlock = rapportResult.content.find(b => b.type === 'tool_use');
   const toolInput = toolBlock ? toolBlock.input : {};
-  const rapportMarkdown = toolInput.rapport_markdown || '';
-  const enBref = Array.isArray(toolInput.en_bref) ? toolInput.en_bref : [];
+  const rapportMarkdown = stripEmojis(toolInput.rapport_markdown || '');
+  const enBref = Array.isArray(toolInput.en_bref)
+    ? toolInput.en_bref.map(pt => ({ titre: stripEmojis(pt.titre), texte: stripEmojis(pt.texte) }))
+    : [];
   const rapportHtml = sanitizeRapportHtml(buildEnBrefHtml(enBref) + rapportMarkdownToHtml(rapportMarkdown));
 
   await Promise.all([

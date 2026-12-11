@@ -1,7 +1,7 @@
 // tests/sanitize-rapport.test.js
 'use strict';
 
-const { sanitizeRapportHtml } = require('../api/_lib/sanitize-rapport');
+const { sanitizeRapportHtml, stripEmojis } = require('../api/_lib/sanitize-rapport');
 
 let passed = 0;
 let failed = 0;
@@ -99,6 +99,19 @@ console.log('\n8. Cas limites');
   assert(sanitizeRapportHtml(null) === '', 'null → chaîne vide');
   assert(sanitizeRapportHtml('') === '', 'chaîne vide → chaîne vide');
   assert(sanitizeRapportHtml('<p>OK</p>') === '<p>OK</p>', 'HTML propre inchangé');
+}
+
+// 9. Suppression emojis — stripEmojis
+console.log('\n9. Suppression emojis (stripEmojis)');
+{
+  assert(stripEmojis('Bonjour 🐶') === 'Bonjour ', 'emoji chien supprimé');
+  assert(stripEmojis('✅ Point clé') === ' Point clé', 'emoji case cochée supprimé');
+  assert(stripEmojis('🌿 Oméga-3') === ' Oméga-3', 'emoji feuille supprimé');
+  assert(stripEmojis('Texte sans emoji') === 'Texte sans emoji', 'texte sans emoji inchangé');
+  assert(stripEmojis('') === '', 'chaîne vide inchangée');
+  assert(stripEmojis(null) === '', 'null → chaîne vide');
+  assert(stripEmojis('👨‍👩‍👧 famille') === ' famille', 'séquence ZWJ supprimée');
+  assert(!stripEmojis('🐕 Énergie : 800 kcal/jour').includes('🐕'), 'emoji au début d\'une carte En bref supprimé');
 }
 
 console.log('\n' + '─'.repeat(40));
