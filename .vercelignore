@@ -1,0 +1,24 @@
+# Briefs et textes de travail
+BRIEF_*.md
+TEXTE_*.md
+TODO.md
+
+# Maquettes
+maquette*.html
+maquettes-emails/
+
+# Fichiers de sauvegarde
+*.bak
+
+# Pages de travail non liées au site live
+quiz-complet.html
+
+# Migrations SQL (exécutées manuellement)
+migrations/
+
+# Scripts de CI et tests
+scripts/
+tests/
+
+# Documents divers
+Kyno_Les_biscuits_de_Noel_de_Viva.pdf
