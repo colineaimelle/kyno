@@ -14,6 +14,12 @@ const { genererJeton, hashJeton, estLimite } = require('./_lib/connexion-jeton')
 const SITE_URL = process.env.SITE_URL
   || (process.env.VERCEL_BRANCH_URL ? 'https://' + process.env.VERCEL_BRANCH_URL : null)
   || (process.env.VERCEL_URL ? 'https://' + process.env.VERCEL_URL : 'https://monkyno.fr');
+
+function reqBaseUrl(req) {
+  const proto = ((req && req.headers && req.headers['x-forwarded-proto']) || 'https').split(',')[0].trim();
+  const host  = (req && req.headers && (req.headers['x-forwarded-host'] || req.headers.host)) || '';
+  return host ? `${proto}://${host}` : SITE_URL;
+}
 const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'colinemngl@gmail.com';
 
 const SB_URL = process.env.SUPABASE_URL;
@@ -40,7 +46,7 @@ module.exports = async function handler(req, res) {
       return res.status(400).json({ error: 'Email invalide' });
     }
     try {
-      const result = await creerEtEnvoyerJeton(email);
+      const result = await creerEtEnvoyerJeton(email, reqBaseUrl(req));
       if (result.rateLimite) {
         // Même message que l'adresse existe ou non (ne révèle pas l'inscription)
         return res.status(200).json({ success: false, raison: 'rate_limit' });
@@ -83,7 +89,7 @@ module.exports = async function handler(req, res) {
   await assurerUtilisateur(emailJeton);
 
   // Générer un lien de session Supabase (sans envoi d'e-mail)
-  const actionLink = await genererLienSupabase(emailJeton);
+  const actionLink = await genererLienSupabase(emailJeton, reqBaseUrl(req));
   if (!actionLink) {
     return res.status(500).json({ error: 'Impossible de créer la session' });
   }
@@ -109,14 +115,15 @@ async function assurerUtilisateur(email) {
   }
 }
 
-async function genererLienSupabase(email) {
+async function genererLienSupabase(email, baseUrl) {
+  const redirectTo = (baseUrl || SITE_URL) + '/espace-client.html';
   const res = await fetch(`${SB_URL}/auth/v1/admin/generate_link`, {
     method: 'POST',
     headers: sbHeaders(),
     body: JSON.stringify({
       type: 'magiclink',
       email,
-      options: { redirect_to: `${SITE_URL}/espace-client.html` },
+      options: { redirect_to: redirectTo },
     }),
   });
   if (!res.ok) {
@@ -140,7 +147,7 @@ async function compterEnvoisRecents(email) {
   return Array.isArray(rows) ? rows.length : 0;
 }
 
-async function creerEtEnvoyerJeton(email) {
+async function creerEtEnvoyerJeton(email, baseUrl) {
   const nombre = await compterEnvoisRecents(email);
   if (estLimite(nombre)) return { rateLimite: true };
 
@@ -156,7 +163,7 @@ async function creerEtEnvoyerJeton(email) {
     throw new Error(`Enregistrement jeton (${sbRes.status}): ${err.slice(0, 100)}`);
   }
 
-  const connexionUrl = `${SITE_URL}/connexion.html?t=${raw}`;
+  const connexionUrl = `${baseUrl || SITE_URL}/connexion.html?t=${raw}`;
 
   const mailRes = await fetch('https://api.brevo.com/v3/smtp/email', {
     method: 'POST',

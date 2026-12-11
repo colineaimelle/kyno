@@ -7,6 +7,12 @@
 const SITE_URL = process.env.SITE_URL
   || (process.env.VERCEL_BRANCH_URL ? 'https://' + process.env.VERCEL_BRANCH_URL : null)
   || (process.env.VERCEL_URL ? 'https://' + process.env.VERCEL_URL : 'https://monkyno.fr');
+
+function reqBaseUrl(req) {
+  const proto = ((req && req.headers && req.headers['x-forwarded-proto']) || 'https').split(',')[0].trim();
+  const host  = (req && req.headers && (req.headers['x-forwarded-host'] || req.headers.host)) || '';
+  return host ? `${proto}://${host}` : SITE_URL;
+}
 const EMAIL_ASSETS_URL = process.env.EMAIL_ASSETS_URL || 'https://monkyno.fr';
 const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'colinemngl@gmail.com';
 function capitalize(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
@@ -147,7 +153,7 @@ module.exports = async function handler(req, res) {
         email: email,
         create_user: true,
         options: {
-          email_redirect_to: redirectTo || `${SITE_URL}/espace-client.html`
+          email_redirect_to: redirectTo || `${reqBaseUrl(req)}/espace-client.html`
         }
       })
     });

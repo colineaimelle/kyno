@@ -173,28 +173,42 @@ async function resoudreEtSignalerRace(data) {
 }
 
 async function _signalerRaceNonReconnue(saisieNorm, saisieBrute, prenomChien) {
-  // Upsert dans races_non_reconnues (migration à exécuter côté Supabase)
-  const url = `${process.env.SUPABASE_URL}/rest/v1/races_non_reconnues`;
-  const headers = {
+  const sbBase = process.env.SUPABASE_URL;
+  const url = `${sbBase}/rest/v1/races_non_reconnues`;
+  const sbHeaders = {
     'Content-Type': 'application/json',
     'apikey': process.env.SUPABASE_SERVICE_KEY,
     'Authorization': `Bearer ${process.env.SUPABASE_SERVICE_KEY}`,
-    'Prefer': 'return=minimal,resolution=merge-duplicates',
   };
-  await fetch(url, {
+  const now = new Date().toISOString();
+
+  // INSERT — ignore si déjà présent, retourne la ligne si nouvelle
+  const insertRes = await fetch(url, {
     method: 'POST',
-    headers,
+    headers: { ...sbHeaders, 'Prefer': 'return=representation,resolution=ignore-duplicates' },
     body: JSON.stringify({
       saisie_normalisee: saisieNorm,
       saisie_brute: saisieBrute,
       nb_occurrences: 1,
-      premiere_vue: new Date().toISOString(),
-      derniere_vue: new Date().toISOString(),
+      premiere_vue: now,
+      derniere_vue: now,
     }),
   });
+  const insertedRows = insertRes.ok ? await insertRes.json().catch(() => []) : [];
+  const isNew = Array.isArray(insertedRows) && insertedRows.length > 0;
 
-  // Email à CONTACT_EMAIL
-  const now = new Date().toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' });
+  if (!isNew) {
+    // Saisie déjà connue → incrémenter via la fonction SQL
+    await fetch(`${sbBase}/rest/v1/rpc/incrementer_race_non_reconnue`, {
+      method: 'POST',
+      headers: sbHeaders,
+      body: JSON.stringify({ p_saisie_normalisee: saisieNorm, p_saisie_brute: saisieBrute }),
+    });
+    return;
+  }
+
+  // Nouvelle saisie → email
+  const dateDisplay = new Date().toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' });
   await fetch('https://api.brevo.com/v3/smtp/email', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'api-key': process.env.BREVO_API_KEY },
@@ -202,7 +216,7 @@ async function _signalerRaceNonReconnue(saisieNorm, saisieBrute, prenomChien) {
       sender: { name: 'Kyno', email: CONTACT_EMAIL },
       to: [{ email: CONTACT_EMAIL }],
       subject: `Kyno — race non reconnue : ${saisieBrute}`,
-      htmlContent: `<p>Race non reconnue : <strong>${saisieBrute}</strong> (chien ${prenomChien || '?'}, ${now})</p>`,
+      htmlContent: `<p>Race non reconnue : <strong>${saisieBrute}</strong> (chien ${prenomChien || '?'}, ${dateDisplay})</p>`,
     }),
   });
 }
@@ -821,5 +835,6 @@ function buildEmailHtml(prenom, htmlContent, accessUrl, data = {}, enBref = []) 
 }
 
 module.exports = handler;
-module.exports.buildFoyerInsertBody = buildFoyerInsertBody;
-module.exports.buildFoyerPatchBody  = buildFoyerPatchBody;
+module.exports.buildFoyerInsertBody         = buildFoyerInsertBody;
+module.exports.buildFoyerPatchBody          = buildFoyerPatchBody;
+module.exports._signalerRaceNonReconnue     = _signalerRaceNonReconnue;
