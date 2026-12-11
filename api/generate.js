@@ -179,6 +179,29 @@ async function saveChienToSupabase(email, data, ordre, rapportHtml) {
   return response;
 }
 
+async function updateChienRapport(email, ordre, rapportHtml) {
+  const response = await fetch(
+    `${process.env.SUPABASE_URL}/rest/v1/chien?user_email=eq.${encodeURIComponent(email)}&ordre=eq.${ordre}`,
+    {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'apikey': process.env.SUPABASE_SERVICE_KEY,
+        'Authorization': `Bearer ${process.env.SUPABASE_SERVICE_KEY}`,
+        'Prefer': 'return=minimal',
+      },
+      body: JSON.stringify({
+        rapport_html: rapportHtml,
+        rapport_genere_le: new Date().toISOString(),
+      }),
+    }
+  );
+  if (!response.ok) {
+    const errBody = await response.text().catch(() => '');
+    console.error('Erreur updateChienRapport:', response.status, errBody);
+  }
+}
+
 // ── PROMPT RAPPORT ─────────────────────────────────────────
 function buildRapportPrompt(data, saison, pm, besoin) {
 
@@ -376,6 +399,7 @@ async function generateAndSend(data) {
     poids_ideal: null,
   }, { hiverBoost });
 
+  const t1 = Date.now();
   const rapportResponse = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
@@ -385,7 +409,7 @@ async function generateAndSend(data) {
     },
     body: JSON.stringify({
       model: 'claude-sonnet-4-6',
-      max_tokens: 4096,
+      max_tokens: 8192,
       tools: [TOOL_RAPPORT],
       tool_choice: { type: 'tool', name: 'rapport_nutritionnel' },
       system: buildRapportPrompt(data, saison, pm, besoin),
@@ -399,6 +423,8 @@ async function generateAndSend(data) {
   }
 
   const rapportResult = await rapportResponse.json();
+  console.log('[generate] IA durée:', Date.now() - t1, 'ms — stop_reason:', rapportResult.stop_reason, '— usage:', JSON.stringify(rapportResult.usage));
+
   const toolBlock = rapportResult.content.find(b => b.type === 'tool_use');
   const toolInput = toolBlock ? toolBlock.input : {};
   const rapportMarkdown = toolInput.rapport_markdown || '';
@@ -417,7 +443,65 @@ async function generateAndSend(data) {
     (!ajoutChien && data.email) ? saveFoyerToSupabase(data, statut) : Promise.resolve(),
   ]);
 
-  console.log('[generate] durée totale:', Date.now() - t0, 'ms — prenom:', data.prenom, ' —  race:', data.race);
+  console.log('[generate] durée totale (ajoutChien):', Date.now() - t0, 'ms — prenom:', data.prenom, '— race:', data.race);
+}
+
+// ── GÉNÉRATION rapport seul (quiz principal — user+chien déjà sauvegardés) ──
+async function generateRapportAndSend(data, ordre) {
+  const t0 = Date.now();
+  const saison = getSaison();
+  const pm = data.poids ? Math.pow(parseFloat(data.poids), 0.75).toFixed(2) : 'à calculer';
+  const hiverBoost = reglesPourChien(
+    { activite: data.activite, environnement: data.environnement || '' },
+    new Date()
+  ).some(r => r.id === 'saison-hiver');
+  const besoin = besoinKcalJour({
+    poids:      data.poids,
+    age:        data.age,
+    sexe:       data.sexe,
+    activite:   data.activite,
+    objectifs:  mergeAutre(data.objectif, data.objectifAutre),
+    poids_ideal: null,
+  }, { hiverBoost });
+
+  const t1 = Date.now();
+  const rapportResponse = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': process.env.ANTHROPIC_API_KEY,
+      'anthropic-version': '2023-06-01'
+    },
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-6',
+      max_tokens: 8192,
+      tools: [TOOL_RAPPORT],
+      tool_choice: { type: 'tool', name: 'rapport_nutritionnel' },
+      system: buildRapportPrompt(data, saison, pm, besoin),
+      messages: [{ role: 'user', content: `Génère le rapport nutritionnel complet et l'encadré "En bref".` }]
+    })
+  });
+
+  if (!rapportResponse.ok) {
+    const err = await rapportResponse.json();
+    throw new Error(err.error?.message || 'Erreur API Anthropic');
+  }
+
+  const rapportResult = await rapportResponse.json();
+  console.log('[generate] IA durée:', Date.now() - t1, 'ms — stop_reason:', rapportResult.stop_reason, '— usage:', JSON.stringify(rapportResult.usage));
+
+  const toolBlock = rapportResult.content.find(b => b.type === 'tool_use');
+  const toolInput = toolBlock ? toolBlock.input : {};
+  const rapportMarkdown = toolInput.rapport_markdown || '';
+  const enBref = Array.isArray(toolInput.en_bref) ? toolInput.en_bref : [];
+  const rapportHtml = sanitizeRapportHtml(buildEnBrefHtml(enBref) + rapportMarkdownToHtml(rapportMarkdown));
+
+  await Promise.all([
+    data.email ? updateChienRapport(data.email, ordre, rapportHtml) : Promise.resolve(),
+    data.email ? sendEmailRapport(data.email, data.prenom, rapportMarkdown, data, enBref) : Promise.resolve(),
+  ]);
+
+  console.log('[generate] durée totale (quiz):', Date.now() - t0, 'ms — prenom:', data.prenom, '— race:', data.race);
 }
 
 // ── ALERTE EMAIL EN CAS D'ÉCHEC BACKGROUND ────────────────
@@ -479,11 +563,20 @@ module.exports = async function handler(req, res) {
     }
   }
 
-  // Flux quiz principal : répondre immédiatement, générer en arrière-plan
+  // Flux quiz principal : sauvegarder user+chien AVANT de répondre, générer en arrière-plan
+  const statut = data.plan === 'beta' ? 'beta' : 'waitlist';
+  const ordre = data.email ? await getNextOrdreForEmail(data.email) : 1;
+  if (data.email) {
+    await Promise.all([
+      saveFoyerToSupabase(data, statut),
+      saveChienToSupabase(data.email, data, ordre, null),
+    ]);
+  }
+
   res.status(200).json({ success: true, prenom: data.prenom });
 
   waitUntil(
-    generateAndSend(data).catch(async (error) => {
+    generateRapportAndSend(data, ordre).catch(async (error) => {
       console.error('[generate] échec waitUntil:', {
         profil: `${data.prenom}/${data.race}`,
         err: error.message,

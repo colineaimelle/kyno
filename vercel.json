@@ -1,10 +1,16 @@
 {
   "functions": {
     "api/generate.js": {
-      "maxDuration": 45
+      "maxDuration": 300
     },
     "api/generate-menu-chien.js": {
       "maxDuration": 120
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/cron-rapport-orphelins",
+      "schedule": "*/15 * * * *"
+    }
+  ]
 }
