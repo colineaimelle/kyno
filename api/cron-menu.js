@@ -9,6 +9,7 @@ const { enregistrerMenuChien }           = require('./_lib/enregistrerMenuChien'
 const SITE_URL = process.env.SITE_URL
   || (process.env.VERCEL_BRANCH_URL ? 'https://' + process.env.VERCEL_BRANCH_URL : null)
   || (process.env.VERCEL_URL ? 'https://' + process.env.VERCEL_URL : 'https://monkyno.fr');
+const EMAIL_ASSETS_URL = process.env.EMAIL_ASSETS_URL || 'https://monkyno.fr';
 const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'colinemngl@gmail.com';
 function capitalize(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
 const { detecterTermeNonNie } = require('./_lib/allergenes');
@@ -333,7 +334,7 @@ async function sendEmailRelance(email, prenom) {
   <table width="600" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;width:100%;background:#FFFFFF;border:3px solid #451A36;border-radius:20px;overflow:hidden;">
     <tr>
       <td style="padding:0;line-height:0;font-size:0;border-bottom:4px solid #451A36;">
-        <img src="${SITE_URL}/email-entete-relance.png" width="600" height="150" alt="Kyno" style="display:block;width:100%;max-width:600px;">
+        <img src="${EMAIL_ASSETS_URL}/email-entete-relance.png" width="600" height="150" alt="Kyno" style="display:block;width:100%;max-width:600px;">
       </td>
     </tr>
     <tr>
