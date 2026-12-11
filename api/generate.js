@@ -74,40 +74,60 @@ function parseJourEnvoi(v) {
   return 1;
 }
 
-async function saveFoyerToSupabase(data, statut) {
-  const coursesOu = mergeAutre(data.coursesOu, null);
-  const attentes = data.attentes && data.attentes.trim() ? data.attentes.trim() : null;
-
-  const body = {
-    email:          data.email,
-    plan:           data.plan || 'beta',
+// Champs à ne poser qu'à la création du compte (INSERT ignoré sur conflit).
+// Ne jamais écraser statut, plan, menu_envoye ou source d'un compte existant.
+function buildFoyerInsertBody(data, statut) {
+  return {
+    email:       data.email,
     statut,
+    plan:        data.plan || 'waitlist',
+    menu_envoye: false,
+    source:      data.source ? String(data.source).slice(0, 50) : null,
+  };
+}
+
+// Champs de préférences quiz — toujours mis à jour, jamais de données de compte.
+function buildFoyerPatchBody(data) {
+  return {
     rapport_envoye: true,
-    menu_envoye:    false,
     equipement:     Array.isArray(data.equipement) ? data.equipement : [],
     temps_prep:     data.tempsPrep || null,
-    courses_ou:     coursesOu,
-    attentes,
+    courses_ou:     mergeAutre(data.coursesOu, null),
+    attentes:       data.attentes && data.attentes.trim() ? data.attentes.trim() : null,
     jour_envoi:     parseJourEnvoi(data.jourEnvoi),
-    source:         data.source ? String(data.source).slice(0, 50) : null,
   };
+}
 
-  const response = await fetch(`${process.env.SUPABASE_URL}/rest/v1/user?on_conflict=email`, {
+async function saveFoyerToSupabase(data, statut) {
+  const headers = {
+    'Content-Type': 'application/json',
+    'apikey':        process.env.SUPABASE_SERVICE_KEY,
+    'Authorization': `Bearer ${process.env.SUPABASE_SERVICE_KEY}`,
+  };
+  const baseUrl = `${process.env.SUPABASE_URL}/rest/v1/user`;
+
+  // 1. INSERT → ignoré si l'email existe déjà (preserve statut, plan, menu_envoye, source)
+  const insertRes = await fetch(`${baseUrl}?on_conflict=email`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'apikey': process.env.SUPABASE_SERVICE_KEY,
-      'Authorization': `Bearer ${process.env.SUPABASE_SERVICE_KEY}`,
-      'Prefer': 'return=minimal,resolution=merge-duplicates'
-    },
-    body: JSON.stringify(body)
+    headers: { ...headers, 'Prefer': 'return=minimal,resolution=ignore-duplicates' },
+    body: JSON.stringify({ ...buildFoyerInsertBody(data, statut), ...buildFoyerPatchBody(data) }),
   });
-
-  if (!response.ok) {
-    const errBody = await response.text().catch(() => '');
-    console.error('Erreur saveFoyerToSupabase:', response.status, errBody);
+  if (!insertRes.ok) {
+    const errBody = await insertRes.text().catch(() => '');
+    console.error('Erreur saveFoyerToSupabase INSERT:', insertRes.status, errBody);
   }
-  return response;
+
+  // 2. PATCH → met à jour uniquement les préférences quiz (jamais statut, plan, menu_envoye…)
+  const patchRes = await fetch(`${baseUrl}?email=eq.${encodeURIComponent(data.email)}`, {
+    method: 'PATCH',
+    headers: { ...headers, 'Prefer': 'return=minimal' },
+    body: JSON.stringify(buildFoyerPatchBody(data)),
+  });
+  if (!patchRes.ok) {
+    const errBody = await patchRes.text().catch(() => '');
+    console.error('Erreur saveFoyerToSupabase PATCH:', patchRes.status, errBody);
+  }
+  return patchRes;
 }
 
 // ── SUPABASE — CHIEN (table "chien") ───────────────────────
@@ -540,7 +560,7 @@ async function sendAlertEmail(prenom, race) {
 }
 
 // ── HANDLER PRINCIPAL ──────────────────────────────────────
-module.exports = async function handler(req, res) {
+async function handler(req, res) {
 
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -718,3 +738,7 @@ function buildEmailHtml(prenom, htmlContent, accessUrl, data = {}, enBref = []) 
 </body>
 </html>`;
 }
+
+module.exports = handler;
+module.exports.buildFoyerInsertBody = buildFoyerInsertBody;
+module.exports.buildFoyerPatchBody  = buildFoyerPatchBody;
