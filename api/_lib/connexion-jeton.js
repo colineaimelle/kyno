@@ -25,4 +25,10 @@ function verifierRangee(rangee) {
   return { ok: true };
 }
 
-module.exports = { genererJeton, hashJeton, verifierRangee };
+const MAX_ENVOIS_HEURE = 3;
+
+function estLimite(nombreEnvoisRecents) {
+  return nombreEnvoisRecents >= MAX_ENVOIS_HEURE;
+}
+
+module.exports = { genererJeton, hashJeton, verifierRangee, estLimite, MAX_ENVOIS_HEURE };

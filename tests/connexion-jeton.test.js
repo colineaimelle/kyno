@@ -1,6 +1,6 @@
 'use strict';
 
-const { genererJeton, hashJeton, verifierRangee } = require('../api/_lib/connexion-jeton');
+const { genererJeton, hashJeton, verifierRangee, estLimite, MAX_ENVOIS_HEURE } = require('../api/_lib/connexion-jeton');
 
 let passed = 0, failed = 0;
 function assert(cond, msg) {
@@ -74,6 +74,18 @@ console.log('\n── double clic (simulation atomique) ──');
   const apres = { ...avant, utilise_le: maintenant };
   const r2 = verifierRangee(apres);
   assert(r2.ok === false && r2.raison === 'utilise', 'double-clic: 2e appel -> utilise');
+}
+
+console.log('\n── estLimite : rate limit 3/heure ──');
+
+{
+  assert(MAX_ENVOIS_HEURE === 3, 'constante MAX_ENVOIS_HEURE = 3');
+  assert(estLimite(0) === false, '0 envoi -> pas limite');
+  assert(estLimite(1) === false, '1 envoi -> pas limite');
+  assert(estLimite(2) === false, '2 envois -> pas limite');
+  assert(estLimite(3) === true,  '3 envois -> limite atteinte');
+  assert(estLimite(10) === true, '10 envois -> limite atteinte');
+  // Meme message que l'email existe ou non : logic dans connexion.js, pas ici.
 }
 
 // Note: le cas "deja connecte" est gere cote client dans connexion.html

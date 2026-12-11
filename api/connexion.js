@@ -9,7 +9,7 @@
 // POST { action: 'resend', email }
 //   → { success: true }            crée un nouveau jeton et envoie un email
 
-const { genererJeton, hashJeton } = require('./_lib/connexion-jeton');
+const { genererJeton, hashJeton, estLimite } = require('./_lib/connexion-jeton');
 
 const SITE_URL = process.env.SITE_URL
   || (process.env.VERCEL_BRANCH_URL ? 'https://' + process.env.VERCEL_BRANCH_URL : null)
@@ -40,7 +40,11 @@ module.exports = async function handler(req, res) {
       return res.status(400).json({ error: 'Email invalide' });
     }
     try {
-      await creerEtEnvoyerJeton(email);
+      const result = await creerEtEnvoyerJeton(email);
+      if (result.rateLimite) {
+        // Même message que l'adresse existe ou non (ne révèle pas l'inscription)
+        return res.status(200).json({ success: false, raison: 'rate_limit' });
+      }
       return res.status(200).json({ success: true });
     } catch (err) {
       console.error('[connexion] resend erreur:', err.message);
@@ -123,7 +127,23 @@ async function genererLienSupabase(email) {
   return data.action_link || data.properties?.action_link || null;
 }
 
+async function compterEnvoisRecents(email) {
+  const depuis = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  const res = await fetch(
+    `${SB_URL}/rest/v1/connexion_jetons` +
+    `?email=eq.${encodeURIComponent(email)}` +
+    `&created_at=gt.${encodeURIComponent(depuis)}` +
+    `&select=id`,
+    { headers: sbHeaders() }
+  );
+  const rows = res.ok ? await res.json().catch(() => []) : [];
+  return Array.isArray(rows) ? rows.length : 0;
+}
+
 async function creerEtEnvoyerJeton(email) {
+  const nombre = await compterEnvoisRecents(email);
+  if (estLimite(nombre)) return { rateLimite: true };
+
   const { raw, hash, expire_le } = genererJeton();
 
   const sbRes = await fetch(`${SB_URL}/rest/v1/connexion_jetons`, {
@@ -136,7 +156,7 @@ async function creerEtEnvoyerJeton(email) {
     throw new Error(`Enregistrement jeton (${sbRes.status}): ${err.slice(0, 100)}`);
   }
 
-  const connexionUrl = `${SITE_URL}/connexion?t=${raw}&email=${encodeURIComponent(email)}`;
+  const connexionUrl = `${SITE_URL}/connexion?t=${raw}`;
 
   const mailRes = await fetch('https://api.brevo.com/v3/smtp/email', {
     method: 'POST',
@@ -152,6 +172,7 @@ async function creerEtEnvoyerJeton(email) {
     const err = await mailRes.text().catch(() => '');
     throw new Error(`Envoi email relance (${mailRes.status}): ${err.slice(0, 100)}`);
   }
+  return {};
 }
 
 function buildEmailRelance(connexionUrl) {

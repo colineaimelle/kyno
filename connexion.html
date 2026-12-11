@@ -106,8 +106,11 @@ footer.ky-pied{margin-top:40px;}
 
 <script>
   var params = new URLSearchParams(location.search);
-  var token  = params.get('t')   || '';
-  var email  = params.get('email') || '';
+  var token  = params.get('t') || '';
+  // Effacer le jeton de l'URL et de l'historique dès sa lecture
+  if (token && history.replaceState) {
+    history.replaceState(null, '', location.pathname);
+  }
 
   // ── Vérification d'une session Supabase existante dans localStorage ─────────
   // Format Supabase v2 : clé "sb-<projectRef>-auth-token"
@@ -128,9 +131,7 @@ footer.ky-pied{margin-top:40px;}
   function montrerExpire() {
     document.getElementById('etat-chargement').style.display = 'none';
     document.getElementById('etat-expire').style.display = 'block';
-    if (!email) {
-      document.getElementById('zone-email-input').style.display = 'block';
-    }
+    document.getElementById('zone-email-input').style.display = 'block';
   }
 
   // ── Initialisation ──────────────────────────────────────────────────────────
@@ -173,7 +174,7 @@ footer.ky-pied{margin-top:40px;}
 
   // ── Renvoi d'un nouveau lien ────────────────────────────────────────────────
   function renvoyerLien() {
-    var dest = email || (document.getElementById('champ-email') || {}).value || '';
+    var dest = ((document.getElementById('champ-email') || {}).value || '').trim();
     if (!dest || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(dest)) {
       document.getElementById('resend-err').textContent = 'Saisis ton adresse email.';
       document.getElementById('resend-err').style.display = 'block';
@@ -191,10 +192,19 @@ footer.ky-pied{margin-top:40px;}
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'resend', email: dest }),
     })
-    .then(function(r) { return r.ok ? r.json() : Promise.reject(r.status); })
-    .then(function() {
-      btn.style.display = 'none';
-      okEl.style.display = 'block';
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (data.success) {
+        btn.style.display = 'none';
+        okEl.style.display = 'block';
+      } else if (data.raison === 'rate_limit') {
+        btn.disabled = false;
+        btn.textContent = "M'envoyer un nouveau lien";
+        errEl.textContent = 'Limite atteinte : 3 envois maximum par heure. Réessaie dans un moment.';
+        errEl.style.display = 'block';
+      } else {
+        throw new Error();
+      }
     })
     .catch(function() {
       btn.disabled = false;
