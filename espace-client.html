@@ -1283,12 +1283,14 @@ const DEMO_PROFILE = {
 // ═══════════════════════════════════════════════════════════
 (async function init() {
   let profile = null;
+  let hadSession = false;
   try {
     // ── Auth et chargement du profil ────────────────────────────────────────
     try {
       if (sb) {
         const { data: { session } } = await sb.auth.getSession();
         if (session) {
+          hadSession = true;
           currentUser = session.user;
           const { data: foyerData } = await sb.from('user').select('*').eq('email', currentUser.email).single();
           if (foyerData) { foyer = foyerData; profile = foyerData; }
@@ -1307,8 +1309,9 @@ const DEMO_PROFILE = {
       if (isLocalhost()) {
         profile = DEMO_PROFILE;
       } else {
-        const _p = new URLSearchParams({ msg: 'Ta session a expiré, reconnecte-toi avec ton e-mail.' });
-        window.location.href = 'acces.html?' + _p.toString();
+        const _p = hadSession ? new URLSearchParams({ session_expired: '1' }) : new URLSearchParams();
+        const _qs = _p.toString();
+        window.location.href = 'acces.html' + (_qs ? '?' + _qs : '');
         _loadingDone = true;
         return;
       }

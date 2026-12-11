@@ -123,6 +123,21 @@ body{
 
 .sous-titre{font-size:17px;line-height:1.5;color:var(--aubergine-doux);margin:0;}
 
+.email-input{
+  font-family:var(--font-texte);
+  font-size:16px;
+  padding:12px 16px;
+  border:3px solid var(--aubergine);
+  border-radius:var(--radius-pill);
+  background:var(--blanc);
+  color:var(--aubergine);
+  outline:none;
+  width:100%;
+  transition:border-color .15s;
+}
+.email-input:focus{border-color:var(--canard);}
+.email-input::placeholder{color:var(--aubergine-doux);}
+
 .btn-main{
   font-family:var(--font-texte);
   display:inline-flex;align-items:center;justify-content:center;
@@ -141,12 +156,23 @@ body{
 .error{
   display:none;align-items:center;gap:9px;
   background:var(--rose-pale);border:2px solid var(--rouge);
-  border-radius:12px;padding:11px 14px;margin-top:16px;
+  border-radius:12px;padding:11px 14px;margin-top:4px;
   font-size:13.5px;font-weight:500;color:var(--rouge-fonce);
 }
 .error svg{flex-shrink:0;}
 
 .mention{font-size:13px;line-height:1.5;color:var(--aubergine-doux);margin-top:4px;}
+
+.separateur-wl{
+  border-top:2px dashed var(--trait);
+  margin-top:8px;
+  padding-top:20px;
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+.wl-titre{font-size:14px;font-weight:700;color:var(--aubergine);margin:0;}
+.wl-ouverture{font-size:13px;font-weight:700;color:var(--aubergine);margin:0;}
 
 .confirm{display:none;flex-direction:column;gap:16px;justify-content:center;}
 
@@ -292,14 +318,14 @@ body{
       <svg viewBox="0 0 420 210" preserveAspectRatio="none">
         <path d="M210 12 C320 12 404 50 404 100 C404 150 320 186 210 186 C182 186 156 184 132 178 L74 204 L92 166 C42 150 16 126 16 100 C16 50 100 12 210 12 Z" fill="#FFF4E0" stroke="#451A36" stroke-width="6" stroke-linejoin="round"/>
       </svg>
-      <p class="bulle-texte">Mon menu est<br>presque pr&#234;t !</p>
+      <p class="bulle-texte" id="bulleAccesTexte">Mon espace<br>m&#8217;attend&nbsp;!</p>
     </div>
 
     <div class="bulle-wrap d-none" id="bulleConfirm">
       <svg viewBox="0 0 420 210" preserveAspectRatio="none">
         <path d="M210 12 C320 12 404 50 404 100 C404 150 320 186 210 186 C182 186 156 184 132 178 L74 204 L92 166 C42 150 16 126 16 100 C16 50 100 12 210 12 Z" fill="#FFF4E0" stroke="#451A36" stroke-width="6" stroke-linejoin="round"/>
       </svg>
-      <p class="bulle-texte">J&#8217;ai h&#226;te de<br>go&#251;ter &#231;a !</p>
+      <p class="bulle-texte">J&#8217;ai h&#226;te de<br>go&#251;ter &#231;a&nbsp;!</p>
     </div>
 
     <div class="viva-disk">
@@ -309,14 +335,18 @@ body{
 
   <section class="case-droite">
 
+    <!-- ═══ ÉTAT CONNEXION ═══ -->
     <div id="accessState">
-      <span class="encart-narrateur">Derni&#232;re &#233;tape</span>
-      <h1 class="titre-planche" style="margin-top:14px;">Ton menu <span class="sticker-rose">t&#8217;attend.</span></h1>
-      <p id="acces-sous-titre" class="sous-titre" style="margin-top:4px;">Un clic et on t&#8217;envoie ton lien de connexion s&#233;curis&#233;. Ton menu de la semaine se pr&#233;pare pendant ce temps.</p>
 
-      <div style="margin-top:4px;">
-        <button class="btn-main" id="accessBtn" onclick="handleAccess()">
-          <span>Acc&#233;der &#224; mon espace et mon menu</span>
+      <!-- Bloc 1 : Déjà inscrit·e -->
+      <span class="encart-narrateur">Connexion</span>
+      <h1 class="titre-planche" style="margin-top:14px;">Ton espace <span class="sticker-rose">t&#8217;attend.</span></h1>
+      <p id="acces-msg" class="sous-titre" style="margin-top:4px;">Connecte-toi avec ton e&#8209;mail pour retrouver l&#8217;espace de ton chien.</p>
+
+      <form id="connexionForm" onsubmit="handleAccess(event)" style="margin-top:4px;display:flex;flex-direction:column;gap:10px;">
+        <input class="email-input" type="email" id="emailInput" placeholder="ton@email.fr" autocomplete="email" required>
+        <button type="submit" class="btn-main" id="accessBtn" disabled>
+          <span>Recevoir mon lien de connexion</span>
         </button>
         <div class="error" id="accessError">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#B8301D" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -324,31 +354,39 @@ body{
           </svg>
           <span id="accessErrorText">Une erreur est survenue. R&#233;essaie dans quelques instants.</span>
         </div>
-        <p class="mention">Aucun mot de passe &#224; retenir, juste un lien de connexion s&#233;curis&#233;.</p>
-        <div id="acces-postouv">
-          <p class="mention" style="margin-top:16px;">Tu veux passer &agrave; Kyno+&nbsp;? <a id="lienCommande" href="commande.html" style="color:var(--canard);font-weight:600;text-decoration:underline;">D&eacute;couvrir la place fondatrice &rarr;</a></p>
-        </div>
-        <div id="acces-preouvs" style="display:none;margin-top:16px;">
-          <p class="mention" style="font-weight:700;color:var(--aubergine);margin-bottom:10px;">Ouverture des places le 4&#160;janvier</p>
+        <p class="mention">Aucun mot de passe &#224; retenir &mdash; on t&#8217;envoie un lien s&#233;curis&#233;.</p>
+      </form>
+
+      <div id="acces-postouv">
+        <p class="mention" style="margin-top:8px;">Tu veux passer &#224; Kyno+&nbsp;? <a href="commande.html" style="color:var(--canard);font-weight:600;text-decoration:underline;">D&#233;couvrir la place fondatrice &#8594;</a></p>
+      </div>
+
+      <!-- Bloc 2 : Liste d'attente — pré-lancement uniquement -->
+      <div id="bloc-waitlist" style="display:none;">
+        <div class="separateur-wl">
+          <p class="wl-titre">Pas encore inscrit&#183;e&nbsp;? Rejoins la liste d&#8217;attente.</p>
+          <p class="wl-ouverture">Les places Kyno+ ouvrent le 4&nbsp;janvier.</p>
           <form onsubmit="wlInscrireAcces(event)" style="display:flex;flex-direction:column;gap:10px;">
             <input type="email" id="accWlEmail" placeholder="ton@email.fr" required
-              style="font-family:var(--font-texte);font-size:15px;padding:10px 14px;border:3px solid var(--aubergine);border-radius:var(--radius-pill);background:var(--blanc);color:var(--aubergine);outline:none;">
+              style="font-family:var(--font-texte);font-size:14px;padding:10px 14px;border:3px solid var(--aubergine);border-radius:var(--radius-pill);background:var(--blanc);color:var(--aubergine);outline:none;">
             <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.5;cursor:pointer;">
               <input type="checkbox" id="accWlCase" style="margin-top:3px;flex-shrink:0;cursor:pointer;">
               <span>J&#x2019;accepte de recevoir un email &#224; l&#x2019;ouverture des places fondatrices et des nouvelles de Kyno.</span>
             </label>
             <div id="accWlErr" style="display:none;font-size:13px;color:var(--rouge-fonce);font-weight:500;"></div>
             <button type="submit" id="accWlBtn" class="btn-main" style="font-size:15px;padding:11px 20px;">Me pr&#233;venir &#224; l&#x2019;ouverture</button>
-            <div id="accWlOk" style="display:none;font-size:14px;font-weight:700;color:var(--canard);">&#10003;&#160;Inscrit&#xB7;e&nbsp;! On te pr&#233;vient d&#232;s le 4&#160;janvier.</div>
+            <div id="accWlOk" style="display:none;font-size:14px;font-weight:700;color:var(--canard);">&#10003;&#160;Inscrit&#xB7;e&nbsp;! On te pr&#233;vient d&#232;s le 4&nbsp;janvier.</div>
           </form>
         </div>
       </div>
+
     </div>
 
+    <!-- ═══ ÉTAT CONFIRMATION ═══ -->
     <div class="confirm" id="confirmState">
       <span class="pastille-ok">&#10003; Lien envoy&#233;</span>
-      <h2 id="confirm-titre" class="titre-planche">Ton menu se pr&#233;pare !</h2>
-      <p class="steps-titre">Voici comment acc&#233;der &#224; ton espace :</p>
+      <h2 class="titre-planche">C&#8217;est en route&nbsp;!</h2>
+      <p class="steps-titre">Voici comment acc&#233;der &#224; ton espace&nbsp;:</p>
       <div class="steps">
         <div class="step">
           <span class="step-num step-num-1">1</span>
@@ -360,14 +398,14 @@ body{
         </div>
         <div class="step">
           <span class="step-num step-num-3">3</span>
-          <span>Ton espace s&#8217;ouvre avec le menu de ton chien</span>
+          <span>Ton espace s&#8217;ouvre automatiquement</span>
         </div>
       </div>
       <div class="encart-spam">
-        <span>Tu ne le vois pas ? Pense &#224; v&#233;rifier tes <strong>spams</strong> ou ton onglet promotions.</span>
+        <span>Tu ne le vois pas&nbsp;? Pense &#224; v&#233;rifier tes <strong>spams</strong> ou ton onglet promotions.</span>
       </div>
       <div class="pas-recu">
-        <span>Pas re&#231;u ?</span>
+        <span>Pas re&#231;u&nbsp;?</span>
         <button class="btn-renvoyer" type="button" onclick="showAccessState()">Renvoyer le lien</button>
       </div>
     </div>
@@ -377,46 +415,74 @@ body{
 </div>
 
 <script>
-  const params = new URLSearchParams(window.location.search);
-  const email = params.get('email') || '';
+  var DATE_OUVERTURE = '2027-01-04';
+  var PRE_LAUNCH = false;
+  (function() {
+    var parisNow = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
+    PRE_LAUNCH = parisNow < DATE_OUVERTURE;
+  })();
 
-  if (email) {
-    document.getElementById('stepEmail').textContent = email;
-    // lienCommande pointe déjà sur commande.html, l'email est lu depuis la session
-  } else {
-    document.getElementById('accessBtn').disabled = true;
+  var params = new URLSearchParams(window.location.search);
+  var urlEmail = params.get('email') || '';
+  var sessionExpired = params.get('session_expired') === '1';
+
+  var emailInput = document.getElementById('emailInput');
+
+  if (urlEmail) {
+    emailInput.value = urlEmail;
+    document.getElementById('stepEmail').textContent = urlEmail;
   }
 
-  const _msgParam = params.get('msg');
-  if (_msgParam) showError(_msgParam);
+  if (sessionExpired) {
+    document.getElementById('acces-msg').textContent = 'Ta session a expiré — reconnecte-toi avec ton e‑mail.';
+  }
 
-  document.addEventListener('keydown', function(e) {
-    if (e.key === 'Enter' && !document.getElementById('accessBtn').disabled && document.getElementById('accessState').style.display !== 'none') {
-      handleAccess();
-    }
-  });
+  function updateBtn() {
+    var val = emailInput.value.trim();
+    document.getElementById('accessBtn').disabled = !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val);
+  }
+  emailInput.addEventListener('input', updateBtn);
+  updateBtn();
 
-  async function handleAccess() {
+  if (PRE_LAUNCH) {
+    document.getElementById('acces-postouv').style.display = 'none';
+    document.getElementById('bloc-waitlist').style.display = 'block';
+    document.getElementById('bulleAccesTexte').innerHTML = 'Mon rapport<br>est prêt !';
+  }
+
+  async function handleAccess(evt) {
+    if (evt) evt.preventDefault();
     hideError();
 
-    if (!email) {
-      showError("Lien invalide : l'adresse email est manquante. Retourne dans l'email reçu et reclique sur le bouton.");
+    var email = emailInput.value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      showError('Saisis une adresse e‑mail valide.');
       return;
     }
 
-    const btn = document.getElementById('accessBtn');
+    document.getElementById('stepEmail').textContent = email;
+
+    var btn = document.getElementById('accessBtn');
     btn.disabled = true;
-    btn.querySelector('span').textContent = 'Préparation en cours…';
+    btn.querySelector('span').textContent = 'Envoi en cours…';
 
     try {
-      const response = await fetch('/api/magic-link', {
+      var response = await fetch('/api/connexion', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, redirectTo: window.location.origin + '/espace-client.html' })
+        body: JSON.stringify({ action: 'resend', email: email })
       });
 
-      const result = await response.json();
-      if (!result.success) throw new Error(result.error || 'Erreur inconnue');
+      var result = await response.json();
+
+      if (!response.ok) throw new Error(result.error || 'Erreur inconnue');
+
+      if (result.raison === 'rate_limit') {
+        showError('Tu as déjà reçu 3 liens dans la dernière heure. Vérifie tes spams ou réessaie plus tard.');
+        btn.disabled = false;
+        btn.querySelector('span').textContent = 'Recevoir mon lien de connexion';
+        return;
+      }
 
       showConfirmState();
 
@@ -424,7 +490,7 @@ body{
       console.error('Erreur accès:', err);
       showError('Une erreur est survenue. Réessaie dans quelques instants.');
       btn.disabled = false;
-      btn.querySelector('span').textContent = 'Accéder à mon espace et mon menu';
+      btn.querySelector('span').textContent = 'Recevoir mon lien de connexion';
     }
   }
 
@@ -440,13 +506,11 @@ body{
     document.getElementById('accessState').style.display = 'block';
     document.getElementById('bulleConfirm').classList.add('d-none');
     document.getElementById('bulleAcces').classList.remove('d-none');
-    const btn = document.getElementById('accessBtn');
-    btn.disabled = false;
-    btn.querySelector('span').textContent = PRE_LAUNCH ? 'Accéder à mon espace' : 'Accéder à mon espace et mon menu';
+    updateBtn();
   }
 
   function showError(message) {
-    const box = document.getElementById('accessError');
+    var box = document.getElementById('accessError');
     if (message) document.getElementById('accessErrorText').textContent = message;
     box.style.display = 'flex';
   }
@@ -455,30 +519,14 @@ body{
     document.getElementById('accessError').style.display = 'none';
   }
 
-  var DATE_OUVERTURE = '2027-01-04';
-  var PRE_LAUNCH = false;
-  (function() {
-    var parisNow = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
-    if (parisNow >= DATE_OUVERTURE) return;
-    PRE_LAUNCH = true;
-    document.getElementById('acces-postouv').style.display = 'none';
-    document.getElementById('acces-preouvs').style.display = 'block';
-    var st = document.getElementById('acces-sous-titre');
-    if (st) st.textContent = 'Un clic et on t’envoie ton lien de connexion sécurisé.';
-    var ct = document.getElementById('confirm-titre');
-    if (ct) ct.textContent = 'Ton profil se prépare !';
-    var btnSpan = document.querySelector('#accessBtn span');
-    if (btnSpan) btnSpan.textContent = 'Accéder à mon espace';
-  })();
-
   async function wlInscrireAcces(evt) {
     evt.preventDefault();
-    var email = document.getElementById('accWlEmail').value.trim();
+    var wlEmail = document.getElementById('accWlEmail').value.trim();
     var caseOk = document.getElementById('accWlCase').checked;
     var errEl = document.getElementById('accWlErr');
     var btnEl = document.getElementById('accWlBtn');
-    var okEl  = document.getElementById('accWlOk');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !caseOk) {
+    var okEl = document.getElementById('accWlOk');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(wlEmail) || !caseOk) {
       errEl.textContent = 'Merci de saisir ton email et de cocher la case.';
       errEl.style.display = 'block';
       return;
@@ -489,15 +537,15 @@ body{
     try {
       var r = await fetch('/api/magic-link', {
         method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ action: 'liste_attente', email: email })
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'liste_attente', email: wlEmail })
       });
       if (!r.ok) throw new Error();
       btnEl.style.display = 'none';
       okEl.style.display = 'block';
     } catch(e) {
       btnEl.disabled = false;
-      btnEl.textContent = "Me prévenir à l'ouverture";
+      btnEl.textContent = 'Me prévenir à l’ouverture';
       errEl.textContent = 'Une erreur est survenue. Réessaie ou écris-nous à bonjour@monkyno.fr.';
       errEl.style.display = 'block';
     }
