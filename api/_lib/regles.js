@@ -31,6 +31,14 @@ function matchRace(raceChien, races) {
   return false;
 }
 
+// Variante pour races_reconnues (tableau de noms canoniques du référentiel).
+// Utilise matchRace sur chaque nom canonique — exact après normalisation.
+// Liste vide → false (aucune règle de race, évite les faux positifs des familles).
+function matchRacesReconnues(racesReconnues, races) {
+  if (!Array.isArray(racesReconnues) || racesReconnues.length === 0) return false;
+  return racesReconnues.some(r => matchRace(r, races));
+}
+
 // ── Helpers état du chien ──────────────────────────────────────────────────────
 
 function ageEnAns(ageNorm) {
@@ -626,9 +634,13 @@ function reglesPourChien(chien, date) {
         }
         break;
 
-      case 'race':
-        if (matchRace(race, decl.races)) resultat.push(regle);
+      case 'race': {
+        const raceMatch = Array.isArray(chien.races_reconnues)
+          ? matchRacesReconnues(chien.races_reconnues, decl.races)
+          : matchRace(race, decl.races);
+        if (raceMatch) resultat.push(regle);
         break;
+      }
 
       case 'age':
         if (decl.valeur === 'senior' && senior) resultat.push(regle);
@@ -680,6 +692,7 @@ module.exports = {
   reglesPourChien,
   resoudreConflits,
   matchRace,
+  matchRacesReconnues,
   normaliserRace,
   saisonDuMois,
   REGLES,

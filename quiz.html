@@ -371,7 +371,16 @@ textarea{resize:vertical;min-height:100px;}
           <p class="step-hint">Si croisé, indique le croisement principal. Chaque race a des prédispositions nutritionnelles spécifiques.</p>
         </div>
         <div class="field-card">
-          <input type="text" id="q2" placeholder="Ex : Épagneul Breton, Labrador, Croisé Berger…" autocomplete="off">
+          <input type="text" id="q2" placeholder="Ex : Épagneul Breton, Labrador…" autocomplete="off" oninput="suggestionsRace(this.value)" list="raceList">
+          <datalist id="raceList"></datalist>
+          <label id="q2CroiseLbl" style="display:flex;align-items:center;gap:8px;margin-top:12px;font-size:14px;color:var(--aubergine-doux);cursor:pointer;">
+            <input type="checkbox" id="q2CroiseBox" onchange="toggleCroise(this.checked)" style="width:18px;height:18px;accent-color:var(--canard);">
+            Il est croisé / elle est croisée
+          </label>
+          <div id="q2bWrap" style="display:none;margin-top:10px;">
+            <input type="text" id="q2b" placeholder="2e race (ex : Labrador)" autocomplete="off" oninput="suggestionsRace(this.value,'raceList2')" list="raceList2" style="width:100%;font-family:inherit;font-size:16px;padding:14px;border-radius:12px;border:2px solid var(--trait);">
+            <datalist id="raceList2"></datalist>
+          </div>
         </div>
         <div class="step-nav">
           <button class="btn-back" onclick="prev(2)">Retour</button>
@@ -1058,6 +1067,168 @@ textarea{resize:vertical;min-height:100px;}
 </div>
 
 <script>
+// ── Référentiel races compact (alerte poids + suggestions) ──────────────────
+// [nom, [synonymes_normalisés], male_min, male_max, femelle_min, femelle_max, gabarit, no_max?]
+(function(){
+function _n(s){return(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/['']/g,' ').replace(/[-]/g,' ').replace(/\s+/g,' ').trim();}
+const R=[
+['Berger Allemand',['berge allemand','german shepherd'],30,40,22,32,'grand'],
+['Berger Australien',['aussie'],23,29,16,25,'moyen'],
+['Berger Belge Malinois',['malinois'],25,30,20,25,'moyen'],
+['Berger Belge Tervueren',['tervueren','tervuren'],25,30,20,25,'moyen'],
+['Berger Belge Groenendael',['groenendael'],25,30,20,25,'moyen'],
+['Berger Belge Laekenois',['laekenois'],25,30,20,25,'moyen'],
+['Berger Blanc Suisse',['berger blanc','white swiss shepherd'],30,40,25,35,'grand'],
+['Berger de Brie (Briard)',['briard','berger de brie'],30,40,25,35,'grand'],
+['Berger de Beauce (Beauceron)',['beauceron','bas rouge'],30,45,25,38,'grand'],
+['Berger des Pyrénées',['berger des pyrenees','berger des pirenees','berger pyreneen'],8,15,7,13,'petit'],
+['Berger des Shetland',['shetland sheepdog','shelti','sheltie'],6,12,6,10,'petit'],
+['Border Collie',[],14,20,12,19,'moyen'],
+['Bouvier des Flandres',['bouvier flamand'],35,40,27,35,'grand'],
+['Welsh Corgi Pembroke',['corgi pembroke','pembroke'],10,12,9,11,'petit'],
+['Welsh Corgi Cardigan',['corgi cardigan','cardigan'],13,17,11,15,'petit'],
+['Labrador Retriever',['labrador','labradore'],29,36,25,32,'grand'],
+['Golden Retriever',['golden'],29,34,25,32,'grand'],
+['Beagle',[],10,14,9,12,'petit'],
+['Basset Hound',['basset hound'],18,29,18,27,'moyen'],
+['Basset Fauve de Bretagne',['basset fauve'],16,18,16,18,'moyen'],
+['Basset Artésien Normand',['basset artesien normand','basset artesien'],8,13,8,13,'petit'],
+['Braque Allemand',['deutsch kurzhaar'],25,32,20,27,'moyen'],
+['Braque de Weimar',['weimaraner','weimaranaire'],30,40,25,35,'grand'],
+["Braque d'Auvergne",["braque d auvergne"],22,28,18,24,'moyen'],
+['Braque du Bourbonnais',[],16,24,16,24,'moyen'],
+['Braque Français',['braque francais'],22,32,20,28,'moyen'],
+['Braque Hongrois (Vizsla)',['vizsla','braque hongrois','vizla'],22,30,18,25,'moyen'],
+['Épagneul Breton',['epagneul breton','breton'],13,18,13,18,'moyen'],
+['Épagneul Français',['epagneul francais'],20,25,18,22,'moyen'],
+['Épagneul Springer Anglais',['springer spaniel anglais','springer spaniel','springer','english springer'],20,25,18,23,'moyen'],
+['Setter Irlandais',['irish setter','red setter'],29,34,24,29,'moyen'],
+['Setter Anglais',['english setter'],25,36,20,32,'moyen'],
+['Setter Gordon',['gordon setter'],25,32,20,28,'moyen'],
+['Cocker Anglais',['cocker spaniel','cocker anglais'],12.7,14.5,11,13,'petit'],
+['Cocker Américain',['american cocker','cocker americain'],11,14,9,12,'petit'],
+['Rhodesian Ridgeback',['ridgeback'],36,41,29,34,'grand'],
+['Caniche Standard',['poodle standard'],20,32,18,28,'moyen'],
+['Caniche Moyen',['poodle moyen'],10,15,10,15,'petit'],
+['Caniche Nain',['poodle nain'],4,7,4,7,'petit'],
+['Caniche Toy',['poodle toy'],2,4,2,4,'très petit'],
+['Cavalier King Charles Spaniel',['cavalier king charles','cavalier'],5.4,8,5.4,8,'petit'],
+['Chihuahua',['chiwawa','chihuaha','chiuaua','chiwuawa'],1,3,1,3,'très petit'],
+['Yorkshire Terrier',['yorkshire','yorkie','yorki'],2,3.2,2,3.2,'très petit'],
+['Bichon Frisé',['bichon frise'],3,5,3,5,'très petit'],
+['Bichon Maltais',['maltais','maltese'],2,4,2,4,'très petit'],
+['Bichon Havanais',['havanais','havanese'],3,6,3,6,'très petit'],
+['Coton de Tuléar',['coton de tulear','coton'],4,6,3.5,5,'très petit'],
+['Épagneul Nain Continental (Papillon)',['papillon','epagneul nain continental','epagneul nain'],1.5,4.5,1.5,5,'très petit'],
+['Lhassa Apso',['lhasa apso','lhassa'],6,8,5,7,'petit'],
+['Shih Tzu',['shitzu','shi tzu'],4,7.5,4,7.5,'petit'],
+['Pékinois',['pekinois','pekingese'],2,5,2,5,'très petit'],
+['Spitz Nain (Poméranien)',['spitz nain','pomeranien','pomeranian','pomeranie'],1.8,3.5,1.8,3.5,'très petit'],
+['Spitz Moyen',['mittelspitz','mittlerspitz'],7,11,7,11,'petit'],
+['Grand Spitz',['grossspitz'],15,20,15,20,'moyen'],
+['Wolfsspitz (Keeshond)',['wolfsspitz','keeshond'],16,25,16,25,'moyen'],
+['Husky Sibérien',['husky siberien','sibirsky husky'],20,27,16,23,'moyen'],
+["Malamute d'Alaska",['malamute','alaskan malamute'],36,43,32,38,'grand'],
+['Samoyède',['samoyede','samoyed'],20,30,16,20,'moyen'],
+['Akita (Akita Inu)',['akita inu','akita japonais'],32,45,23,35,'grand'],
+['Akita Américain',['grand akita','american akita','akita americain'],45,65,32,50,'grand'],
+['Shiba Inu',['shiba'],10,13,8,11,'petit'],
+['Bouledogue Français',['bouledogue francais','bulldog francais','frenchie','french bulldog'],8,14,8,14,'petit'],
+['Bouledogue Anglais',['bouledogue anglais','bulldog anglais','bulldog english','bulldog'],24,25,22,23,'moyen'],
+['Carlin',['pug'],6,8,6,8,'petit'],
+['Boxer',[],25,32,25,29,'moyen'],
+['Boston Terrier',['boston bull'],4.5,11.5,4.5,11.5,'petit'],
+['Schnauzer Nain',['schnautzer nain','miniature schnauzer'],4.5,8,4.5,8,'petit'],
+['Schnauzer Moyen',['schnautzer moyen','standard schnauzer'],14,20,14,20,'moyen'],
+['Teckel Standard',['dachshund standard','dackel'],7,9,7,9,'petit'],
+['Teckel Nain',['dachshund nain'],3.5,7,3.5,7,'petit'],
+['Teckel Kaninchen',['dachshund kaninchen','kaninchen'],1.5,3.5,1.5,3.5,'très petit'],
+['Bedlington Terrier',['bedlington'],7.7,10.4,7.7,10.4,'petit'],
+['Border Terrier',[],5.9,7.1,5,6.4,'petit'],
+['Bull Terrier',['bull-terrier'],22,30,22,30,'moyen'],
+['Bull Terrier Miniature',['mini bull','minibull','bull terrier miniature','bull terrier nain'],5,12,5,12,'petit'],
+['Cairn Terrier',['cairn'],6,7.5,6,7,'petit'],
+['Fox Terrier',['fox-terrier'],7,8.2,6.4,7.3,'petit'],
+['Jack Russell Terrier',['jack russell','jack russel'],5,6,5,6,'petit'],
+['Skye Terrier',['skye'],8.5,11,7.5,10,'petit'],
+['Staffordshire Bull Terrier',['staffie','staffy'],13,17,11,15,'petit'],
+['American Staffordshire Terrier',['american staffordshire','amstaff','am staff'],25,30,20,25,'moyen'],
+['Westie (West Highland White Terrier)',['westie','west highland white terrier','west highland'],7,10,6,9,'petit'],
+['Terrier Noir Russe',['black russian terrier'],36,65,36,50,'grand'],
+['Rottweiler',['rotwheiler','rotweileur'],50,60,35,48,'grand'],
+['Dobermann',['doberman','dobermannpinscher'],40,45,32,35,'grand'],
+['Cane Corso',[],45,50,40,45,'grand'],
+['Dogue de Bordeaux',['bordeaux mastiff'],50,68,45,58,'grand',true],
+['Hovawart',[],30,40,25,35,'grand'],
+['Pinscher Nain',['pinscher miniature','nain pinscher'],4,6,4,6,'très petit'],
+['Dogue Allemand',['great dane','grand danois'],54,90,45,70,'géant'],
+['Bouvier Bernois',['bernois','berner sennenhund'],40,55,36,48,'grand'],
+['Terre-Neuve',['terre neuve','newfoundland'],60,70,45,55,'géant'],
+['Saint-Bernard',['saint bernard','st-bernard'],64,120,54,90,'géant',true],
+['Montagne des Pyrénées',['montagne des pyrenees','patou','great pyrenees'],50,70,40,55,'géant'],
+['Leonberg',['leonberger'],60,77,50,61,'géant'],
+['Mastiff Anglais',['mastiff','mastif','english mastiff'],77,100,54,77,'géant',true],
+['Lévrier Irlandais',['levrier irlandais','irish wolfhound'],54,70,41,55,'géant'],
+['Greyhound',['levrier anglais'],27,40,26,34,'grand'],
+['Whippet',[],10,15,9,13,'petit'],
+['Galgo Espagnol',['galgo','levrier espagnol'],25,30,23,27,'moyen'],
+['Saluki',['levrier persan'],20,27,16,20,'moyen'],
+['Lévrier Afghan',['levrier afghan','afghan hound'],25,27,22,24,'moyen'],
+['Dalmatien',['dalmacien','dalmatian'],27,32,24,29,'moyen'],
+['Shar Pei',['sharpei'],18,25,18,25,'moyen'],
+['Chow-Chow',['chow chow','chowchow','chow'],25,32,20,27,'moyen'],
+];
+// Noms canoniques pour datalist
+window.RACES_NOMS = R.map(e=>e[0]);
+// Lookup par saisie normalisée
+function _chercher(s){
+  const sn=_n(s);
+  if(!sn||sn.length<2) return null;
+  for(const e of R){
+    if(_n(e[0])===sn) return e;
+    for(const syn of e[1]) if(_n(syn)===sn) return e;
+  }
+  return null;
+}
+window._raceAlerteLookup = _chercher;
+window._raceAlerteData = R;
+// Alerte poids : renvoie {message, suggestion?} ou null
+window.checkPoidsAlert = function(raceSaisie, poidsKg, ageTranche){
+  const entry = _chercher(raceSaisie);
+  if(!entry) return null;
+  const poids = parseFloat(poidsKg);
+  if(!poids||poids<=0) return null;
+  const ageNorm = _n(ageTranche||'');
+  if(ageNorm.includes('moins de 6 mois')||ageNorm.includes('6 mois')) return null;
+  const minRef = Math.min(entry[2],entry[4]);
+  const maxRef = Math.max(entry[3],entry[5]);
+  const gabarit = entry[6];
+  const noMax = entry[7]===true;
+  const seuilBas = 0.70*minRef;
+  const multHaut = gabarit==='très petit' ? 1.50 : 1.30;
+  const seuilHaut = noMax ? Infinity : multHaut*maxRef;
+  const nomCourt = entry[0].split(' (')[0];
+  const fourchette = minRef+'–'+maxRef+' kg';
+  if(poids < seuilBas){
+    return {message:`${poids} kg pour ${nomCourt}, c'est en dessous de la fourchette indicative (${fourchette} en général). Tu confirmes ?`};
+  }
+  if(poids > seuilHaut){
+    const res={message:`${poids} kg pour ${nomCourt}, c'est au-dessus de la fourchette indicative (${fourchette} en général). Tu confirmes ?`};
+    // Suggestion : race similaire
+    const motsCles=_n(entry[0]).split(' ').filter(m=>m.length>=4);
+    for(const a of R){
+      if(a[0]===entry[0]) continue;
+      const an=_n(a[0]);
+      if(!motsCles.some(m=>an.includes(m))) continue;
+      const minA=Math.min(a[2],a[4]),maxA=Math.max(a[3],a[5]);
+      if(poids>=minA&&poids<=maxA){res.suggestion='Ou voulais-tu dire '+a[0]+' ?';break;}
+    }
+    return res;
+  }
+  return null;
+};
+})();
+
 /* ════════ ILLUSTRATIONS — SVG dessinées main, esprit Viva ════════ */
 const ILLOS = {};
 
@@ -1300,6 +1471,62 @@ function updatePoidsVisual() {
   dog.style.transform = `scale(${scale})`;
 }
 
+// ── SUGGESTIONS RACE ─────────────────────────────────────────
+function suggestionsRace(val, listId) {
+  const id = listId || 'raceList';
+  const dl = document.getElementById(id);
+  if (!dl) return;
+  dl.innerHTML = '';
+  if (!val || val.length < 2) return;
+  const q = (val || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[-'']/g, ' ').replace(/\s+/g, ' ').trim();
+  const matches = (window.RACES_NOMS || []).filter(function(nom) {
+    return nom.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[-'']/g, ' ').replace(/\s+/g, ' ').includes(q);
+  }).slice(0, 8);
+  matches.forEach(function(nom) {
+    const opt = document.createElement('option');
+    opt.value = nom;
+    dl.appendChild(opt);
+  });
+}
+
+// ── CROISÉ TOGGLE ────────────────────────────────────────────
+function toggleCroise(checked) {
+  const wrap = document.getElementById('q2bWrap');
+  if (!wrap) return;
+  wrap.style.display = checked ? 'block' : 'none';
+  if (!checked) {
+    const inp = document.getElementById('q2b');
+    if (inp) inp.value = '';
+    answers.q2b = '';
+  }
+}
+
+// ── ALERTE POIDS (soft confirmation) ────────────────────────
+var _poidsAlertConfirmed = false;
+
+function _showPoidsAlert(msg, suggestion) {
+  var step4 = document.querySelector('[data-step="4"]');
+  if (!step4) return;
+  var existing = document.getElementById('poidsAlertWarn');
+  if (existing) existing.remove();
+  var box = document.createElement('div');
+  box.id = 'poidsAlertWarn';
+  box.style.cssText = 'background:#fffbe6;border:1.5px solid #f0b429;border-radius:12px;padding:14px 16px;margin:10px 0;font-size:14px;line-height:1.5;';
+  var txt = msg;
+  if (suggestion) txt += ' ' + suggestion;
+  box.innerHTML = '<p style="margin:0 0 10px;">' + txt + '</p>' +
+    '<button onclick="_confirmPoidsAlert()" style="background:var(--canard);color:#fff;border:none;border-radius:8px;padding:8px 18px;font-family:inherit;font-size:14px;cursor:pointer;">Oui, confirmer</button>';
+  var nav = step4.querySelector('.step-nav');
+  if (nav) nav.before(box);
+}
+
+function _confirmPoidsAlert() {
+  _poidsAlertConfirmed = true;
+  var box = document.getElementById('poidsAlertWarn');
+  if (box) box.remove();
+  next(4);
+}
+
 // ── SEXE SOUS-QUESTION ───────────────────────────────────────
 function showSexeSub(sexe) {
   const sub = document.getElementById('q5sub');
@@ -1435,6 +1662,13 @@ function validate(step) {
   if (step === 4) {
     const val = document.getElementById('q4')?.value;
     if (!val || isNaN(val) || val <= 0 || val > 100) { showErr(step,'Saisis un poids valide (entre 0.5 et 100 kg).'); return false; }
+    if (!_poidsAlertConfirmed) {
+      const raceSaisie = answers.q2 || '';
+      const age = answers.q3 || '';
+      const alerte = window.checkPoidsAlert && window.checkPoidsAlert(raceSaisie, parseFloat(val), age);
+      if (alerte) { _showPoidsAlert(alerte.message, alerte.suggestion || null); return false; }
+    }
+    _poidsAlertConfirmed = false;
   }
   const radioSteps = [3,6,11,14,15,17];
   if (radioSteps.includes(step)) {
@@ -1546,6 +1780,7 @@ async function submitQuiz() {
   const quizData = {
     prenom:        answers.q1 || '',
     race:          answers.q2 || '',
+    race2:         answers.q2b || '',
     age:           answers.q3 || '',
     poids:         parseFloat(document.getElementById('q4')?.value) || null,
     sexe:          sexeComplet,
@@ -1689,6 +1924,7 @@ async function submitQuizAjout() {
     email: email,
     prenom: answers.q1 || '',
     race: answers.q2 || '',
+    race2: answers.q2b || '',
     age: answers.q3 || '',
     poids: parseFloat(document.getElementById('q4')?.value) || null,
     sexe: sexeComplet,

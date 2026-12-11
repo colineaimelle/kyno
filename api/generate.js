@@ -5,6 +5,7 @@
 const { waitUntil } = require('@vercel/functions');
 const { besoinKcalJour } = require('./_lib/energie');
 const { reglesPourChien } = require('./_lib/regles');
+const { resolveRaces, factsRace, chercherRace, normaliserRace: normaliserRaceRef } = require('./_lib/races');
 const { genererJeton } = require('./_lib/connexion-jeton');
 const { sanitizeRapportHtml, stripEmojis } = require('./_lib/sanitize-rapport');
 
@@ -146,7 +147,67 @@ async function getNextOrdreForEmail(email) {
   return rows.length ? (rows[0].ordre || 0) + 1 : 1;
 }
 
-async function saveChienToSupabase(email, data, ordre, rapportHtml) {
+// ── RACE — résolution côté serveur ────────────────────────────────────────
+// Renvoie les noms canoniques (0–2) et signale les races non reconnues.
+async function resoudreEtSignalerRace(data) {
+  const saisie = data.race || '';
+  const saisie2 = data.race2 || '';
+
+  let racesReconnues;
+  if (saisie2 && normaliserRaceRef(saisie).startsWith('crois')) {
+    // Croisé avec deux champs séparés (quiz B)
+    const e1 = chercherRace(saisie2);
+    const e2 = data.race3 ? chercherRace(data.race3) : null;
+    racesReconnues = [e1, e2].filter(Boolean).map(e => e.nom);
+  } else {
+    const resolved = resolveRaces(saisie);
+    racesReconnues = resolved !== null ? resolved : [];
+
+    // Alerte H : race non reconnue
+    if (resolved === null && saisie) {
+      const saisieNorm = normaliserRaceRef(saisie);
+      await _signalerRaceNonReconnue(saisieNorm, saisie, data.prenom).catch(() => {});
+    }
+  }
+  return racesReconnues;
+}
+
+async function _signalerRaceNonReconnue(saisieNorm, saisieBrute, prenomChien) {
+  // Upsert dans races_non_reconnues (migration à exécuter côté Supabase)
+  const url = `${process.env.SUPABASE_URL}/rest/v1/races_non_reconnues`;
+  const headers = {
+    'Content-Type': 'application/json',
+    'apikey': process.env.SUPABASE_SERVICE_KEY,
+    'Authorization': `Bearer ${process.env.SUPABASE_SERVICE_KEY}`,
+    'Prefer': 'return=minimal,resolution=merge-duplicates',
+  };
+  await fetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      saisie_normalisee: saisieNorm,
+      saisie_brute: saisieBrute,
+      nb_occurrences: 1,
+      premiere_vue: new Date().toISOString(),
+      derniere_vue: new Date().toISOString(),
+    }),
+  });
+
+  // Email à CONTACT_EMAIL
+  const now = new Date().toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' });
+  await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'api-key': process.env.BREVO_API_KEY },
+    body: JSON.stringify({
+      sender: { name: 'Kyno', email: CONTACT_EMAIL },
+      to: [{ email: CONTACT_EMAIL }],
+      subject: `Kyno — race non reconnue : ${saisieBrute}`,
+      htmlContent: `<p>Race non reconnue : <strong>${saisieBrute}</strong> (chien ${prenomChien || '?'}, ${now})</p>`,
+    }),
+  });
+}
+
+async function saveChienToSupabase(email, data, ordre, rapportHtml, racesReconnues) {
   const intolerances      = mergeAutre(data.intolerances, data.intolerancesAutre, ['aucune']);
   const sensibilites      = mergeAutre(data.tracasQuotidiens, null, ['aucun']);
   const comportementArr   = Array.isArray(data.comportement)
@@ -180,6 +241,7 @@ async function saveChienToSupabase(email, data, ordre, rapportHtml) {
     actif:                 true,
     rapport_html:          rapportHtml || null,
     rapport_genere_le:     rapportHtml ? new Date().toISOString() : null,
+    races_reconnues:       Array.isArray(racesReconnues) ? racesReconnues : undefined,
   };
 
   const response = await fetch(`${process.env.SUPABASE_URL}/rest/v1/chien`, {
@@ -224,7 +286,7 @@ async function updateChienRapport(email, ordre, rapportHtml) {
 }
 
 // ── PROMPT RAPPORT ─────────────────────────────────────────
-function buildRapportPrompt(data, saison, pm, besoin) {
+function buildRapportPrompt(data, saison, pm, besoin, racesReconnues) {
 
   const alimentation    = mergeAutre(data.alimentation, data.alimentationAutre);
   const intolerances    = mergeAutre(data.intolerances, data.intolerancesAutre, ['aucune']);
@@ -240,20 +302,26 @@ function buildRapportPrompt(data, saison, pm, besoin) {
   const nom = data.prenom || 'ton chien';
 
   const profilChien = {
-    race:         data.race || '',
-    poids:        data.poids || null,
-    age:          data.age || '',
-    sexe:         data.sexe || '',
-    comportement: comportement.join(', '),
-    sensibilites: tracas,
-    digestion:    null,
-    allergies:    intolerances,
+    race:             data.race || '',
+    races_reconnues:  Array.isArray(racesReconnues) ? racesReconnues : undefined,
+    poids:            data.poids || null,
+    age:              data.age || '',
+    sexe:             data.sexe || '',
+    comportement:     comportement.join(', '),
+    sensibilites:     tracas,
+    digestion:        null,
+    allergies:        intolerances,
     maladies,
-    traitements:  traitements !== 'aucun' ? traitements : '',
+    traitements:      traitements !== 'aucun' ? traitements : '',
     objectifs,
-    observations: [],
+    observations:     [],
   };
   const regles = reglesPourChien(profilChien, new Date());
+
+  // Faits de race depuis le référentiel (jamais depuis la mémoire du modèle)
+  const factsLignes = Array.isArray(racesReconnues) && racesReconnues.length > 0
+    ? racesReconnues.map(factsRace).filter(Boolean)
+    : [];
   const consignesMenu = regles.filter(r => r.consigneMenu).map(r => `  - ${r.consigneMenu}`).join('\n');
   const conseils = regles
     .filter(r => r.conseilProprietaire)
@@ -264,10 +332,18 @@ function buildRapportPrompt(data, saison, pm, besoin) {
 
   const pronominChien = (data.sexe && data.sexe.toLowerCase().includes('femelle')) ? 'elle' : 'lui';
 
+  // D.3 : « enveloppe énergétique » sans le mot « exacte »
+  // D.4 : tournures neutres en genre pour le maître
+  // D.5 : hiver uniquement si actif/extérieur (déjà géré par hiverBoost dans energie.js)
+  // D.6 : pas d'allégations vagues (magnésium/vitamines B/DHA pour équilibre nerveux/cognitif)
+  // D.7 : prédispositions de race uniquement depuis le référentiel et regles.js
   return `Tu es Kyno, expert en nutrition canine individualisée basé sur les références NRC 2006 et FEDIAF 2023. Ton ton est chaleureux, expert et direct. Tu tutoies le propriétaire et parles du chien par son prénom "${nom}". Tu ne donnes JAMAIS de quantités en grammes dans ce rapport — uniquement dans le menu séparé.
 N'utilise jamais le mot « naturopathie ». Pour les bénéfices : « soutenir », « favoriser », « accompagner » — jamais « soigner », « guérir », « prévenir la maladie ». Si un symptôme dure (selles anormales > 48 h, vomissements répétés, démangeaisons persistantes) : renvoie vers le vétérinaire.
-N'utilise JAMAIS l'écriture inclusive du type « attentif(ve) » : emploie des tournures neutres (ex. « Observe ses mouvements… »).
+N'utilise JAMAIS l'écriture inclusive du type « attentif(ve) » ni aucun accord genré pour désigner le propriétaire. Emploie des tournures neutres : « Lady a de la chance de t'avoir à ses côtés », « Observe ses mouvements… », jamais « attentive » ni « attentif(ve) ».
 N'utilise AUCUN emoji dans le rapport ni dans l'encadré En bref.
+Dans la section 3 (énergie), ne jamais écrire « exacte » pour les calories — formulation : « son enveloppe énergétique, calculée selon les formules NRC/FEDIAF ».
+Section 8 (Alimentation et comportement) : pas d'allégations vagues du type « magnésium et vitamines B pour l'équilibre nerveux » ni « DHA pour le fonctionnement cognitif harmonieux » — rester sur des conseils concrets et observables.
+Section 6 (Prédispositions de race) : utiliser UNIQUEMENT les faits fournis ci-dessous dans DONNÉES DE RACE. Ne pas inventer de poids standard, de gabarit ni de traits de caractère non fournis.
 
 ## PROFIL DE ${nom.toUpperCase()}
 - Prénom : ${nom}
@@ -300,6 +376,9 @@ N'utilise AUCUN emoji dans le rapport ni dans l'encadré En bref.
 ## BESOIN ÉNERGÉTIQUE — VALEUR FIXE
 ⚠️ CONSIGNE IMPÉRATIVE : le besoin journalier de ${nom} est ${besoinStr}. Cette valeur est calculée par le moteur de Kyno (RER × coefficient activité/statut, NRC 2006). Tu DOIS afficher EXACTEMENT cette valeur dans la section 3. NE LA RECALCULE PAS depuis le poids brut — le calcul est déjà fait.
 Pour la carte calories dans l'encadré En bref, formule exacte : « ${besoin ? besoin + ' kcal/jour, son repère quotidien' : '[X] kcal/jour, son repère quotidien'} » — jamais « pas un de plus ».
+
+## DONNÉES DE RACE (référentiel Kyno — fourchette indicative, jamais un standard)
+${factsLignes.length > 0 ? factsLignes.join('\n') : '(race non reconnue dans le référentiel — ne pas inventer de poids ni de gabarit)'}
 
 ## AJUSTEMENTS NUTRITIONNELS POUR ${nom.toUpperCase()}
 ${consignesMenu || '(aucun ajustement spécifique)'}
@@ -354,7 +433,7 @@ Liste claire des aliments à bannir absolument. Rappel des intolérances et alle
 
 **## 12. À retenir**
 ${isPreLaunch()
-    ? 'Invite à découvrir l\'espace Kyno pour consulter ce rapport complet, et à rejoindre la liste d\'attente pour le menu personnalisé. Ne promets PAS de menu immédiat. Ne répète PAS de mise en garde vétérinaire ici (elle figure déjà dans le pied de l\'email).'
+    ? 'Invite à découvrir l\'espace Kyno pour consulter ce rapport complet. Les places fondateurs ouvrent le 4 janvier 2027 : précise que le propriétaire sera prévenu par email dès l\'ouverture. Ne promets PAS de menu immédiat. Ne répète PAS de mise en garde vétérinaire ici (elle figure déjà dans le pied de l\'email).'
     : 'Renvoie vers l\'espace Kyno pour découvrir le menu personnalisé de la semaine. Ne répète PAS de mise en garde vétérinaire ici (elle figure déjà dans le pied de l\'email).'}`;
 }
 
@@ -410,6 +489,7 @@ function getEmailFromJwt(authHeader) {
 async function generateAndSend(data) {
   const t0 = Date.now();
   const saison = getSaison();
+  const racesReconnues = await resoudreEtSignalerRace(data);
   const pm = data.poids ? Math.pow(parseFloat(data.poids), 0.75).toFixed(2) : 'à calculer';
   const hiverBoost = reglesPourChien(
     { activite: data.activite, environnement: data.environnement || '' },
@@ -437,7 +517,7 @@ async function generateAndSend(data) {
       max_tokens: 8192,
       tools: [TOOL_RAPPORT],
       tool_choice: { type: 'tool', name: 'rapport_nutritionnel' },
-      system: buildRapportPrompt(data, saison, pm, besoin),
+      system: buildRapportPrompt(data, saison, pm, besoin, racesReconnues),
       messages: [{ role: 'user', content: `Génère le rapport nutritionnel complet et l'encadré "En bref".` }]
     })
   });
@@ -466,7 +546,7 @@ async function generateAndSend(data) {
 
   await Promise.all([
     data.email ? sendEmailRapport(data.email, prenomChien, rapportMarkdown, data, enBref) : Promise.resolve(),
-    data.email ? saveChienToSupabase(data.email, data, ordre, rapportHtml) : Promise.resolve(),
+    data.email ? saveChienToSupabase(data.email, data, ordre, rapportHtml, racesReconnues) : Promise.resolve(),
     (!ajoutChien && data.email) ? saveFoyerToSupabase(data, statut) : Promise.resolve(),
   ]);
 
@@ -477,6 +557,7 @@ async function generateAndSend(data) {
 async function generateRapportAndSend(data, ordre) {
   const t0 = Date.now();
   const saison = getSaison();
+  const racesReconnues = await resoudreEtSignalerRace(data);
   const pm = data.poids ? Math.pow(parseFloat(data.poids), 0.75).toFixed(2) : 'à calculer';
   const hiverBoost = reglesPourChien(
     { activite: data.activite, environnement: data.environnement || '' },
@@ -504,7 +585,7 @@ async function generateRapportAndSend(data, ordre) {
       max_tokens: 8192,
       tools: [TOOL_RAPPORT],
       tool_choice: { type: 'tool', name: 'rapport_nutritionnel' },
-      system: buildRapportPrompt(data, saison, pm, besoin),
+      system: buildRapportPrompt(data, saison, pm, besoin, racesReconnues),
       messages: [{ role: 'user', content: `Génère le rapport nutritionnel complet et l'encadré "En bref".` }]
     })
   });
@@ -655,7 +736,7 @@ async function sendEmailRapport(email, prenom, rapport, data, enBref) {
     },
     body: JSON.stringify({
       sender: { name: 'Kyno', email: CONTACT_EMAIL },
-      to: [{ email, name: prenom }],
+      to: [{ email }],
       subject: `Le rapport nutritionnel de ${prenom} est prêt`,
       htmlContent: buildEmailHtml(prenom, htmlRapport, accessUrl, data, enBref || [])
     })
