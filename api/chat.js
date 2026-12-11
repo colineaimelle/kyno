@@ -60,12 +60,7 @@ const CHAT_TOOL = {
     required: ['reply', 'updates', 'observations', 'generer_menu'],
   },
 };
-const {
-  MSG_LIMIT_PREMIERS_JOURS,
-  MSG_LIMIT_KYNO,
-  MSG_LIMIT_KYNO_PLUS,
-  MSG_LIMIT_DUREE_JOURS,
-} = require('./_lib/constantes');
+const { droits: lireDroits, computeLimiteChat, lireOffre } = require('./_lib/offre');
 
 module.exports = async function handler(req, res) {
 
@@ -101,16 +96,16 @@ module.exports = async function handler(req, res) {
     if (!chienId) return res.status(400).json({ error: 'chien_id manquant' });
 
     // ── Vérification d'appartenance + données limite ────────────────────────
-    const [chienData, userFormule] = await Promise.all([
+    const [chienData, offre] = await Promise.all([
       getChienIfOwned(chienId, authedEmail),
-      getUserFormule(authedEmail),
+      lireOffre(req.headers['authorization']),
     ]);
     if (!chienData) return res.status(403).json({ error: 'Accès interdit à ce chien' });
 
     // ── Limite de messages par chien par jour (minuit heure de Paris) ────────
     const today     = todayParis();
     const msgCount  = chienData.msg_count_date === today ? (chienData.msg_count || 0) : 0;
-    const limite    = computeLimit(userFormule.formule, userFormule.subscription_started_at);
+    const limite    = computeLimiteChat(offre);
     const prenomChien = chienData.prenom_chien || 'ton chien';
     if (msgCount >= limite) {
       return res.status(200).json({
@@ -383,26 +378,9 @@ async function getChienIfOwned(chienId, email) {
   return rows.length > 0 ? rows[0] : null;
 }
 
-async function getUserFormule(email) {
-  const res = await fetch(
-    `${process.env.SUPABASE_URL}/rest/v1/user?email=eq.${encodeURIComponent(email)}&select=formule,subscription_started_at&limit=1`,
-    { headers: supabaseHeaders() }
-  );
-  if (!res.ok) return {};
-  const rows = await res.json().catch(() => []);
-  return rows[0] || {};
-}
-
 function todayParis() {
   // sv-SE produit YYYY-MM-DD, qui correspond au format date de Supabase
   return new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
-}
-
-function computeLimit(formule, subscriptionStartedAt) {
-  if (!subscriptionStartedAt) return MSG_LIMIT_PREMIERS_JOURS;
-  const daysSince = (Date.now() - new Date(subscriptionStartedAt).getTime()) / 86400000;
-  if (daysSince <= MSG_LIMIT_DUREE_JOURS) return MSG_LIMIT_PREMIERS_JOURS;
-  return formule === 'kyno_plus' ? MSG_LIMIT_KYNO_PLUS : MSG_LIMIT_KYNO;
 }
 
 // ── HELPERS SUPABASE ──────────────────────────────────────────
