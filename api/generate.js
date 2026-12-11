@@ -517,7 +517,7 @@ async function sendEmailRapport(email, prenom, rapport, data, enBref) {
       body: JSON.stringify({ email, hash, expire_le }),
     });
     if (sbRes.ok) {
-      accessUrl = `${SITE_URL}/connexion?t=${raw}`;
+      accessUrl = `${SITE_URL}/connexion.html?t=${raw}`;
     } else {
       console.error('[generate] stockage jeton connexion:', sbRes.status);
     }

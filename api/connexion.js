@@ -156,7 +156,7 @@ async function creerEtEnvoyerJeton(email) {
     throw new Error(`Enregistrement jeton (${sbRes.status}): ${err.slice(0, 100)}`);
   }
 
-  const connexionUrl = `${SITE_URL}/connexion?t=${raw}`;
+  const connexionUrl = `${SITE_URL}/connexion.html?t=${raw}`;
 
   const mailRes = await fetch('https://api.brevo.com/v3/smtp/email', {
     method: 'POST',
