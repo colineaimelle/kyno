@@ -6,7 +6,7 @@
 const { buildFoyerInsertBody, buildFoyerPatchBody } = require('../api/generate');
 
 const CHAMPS_SENSIBLES = [
-  'statut', 'plan', 'menu_envoye', 'source',
+  'statut', 'plan', 'menu_envoye', 'jour_envoi', 'source',
   'formule', 'subscription_started_at',
   'fondateur', 'echeance', 'paiement_statut', 'periode',
 ];
@@ -39,6 +39,8 @@ console.log('1. buildFoyerInsertBody — champs de création');
   assert('plan'        in b,           'plan présent dans INSERT');
   assert('menu_envoye' in b,           'menu_envoye présent dans INSERT');
   assert(b.menu_envoye === false,      'menu_envoye = false dans INSERT');
+  assert('jour_envoi'  in b,           'jour_envoi présent dans INSERT');
+  assert(b.jour_envoi  === 3,          'jour_envoi = 3 (valeur du quiz)');
   assert('source'      in b,           'source présent dans INSERT');
 }
 
@@ -60,16 +62,15 @@ console.log('\n3. buildFoyerPatchBody — champs quiz présents');
   assert('temps_prep'     in b, 'temps_prep présent');
   assert('courses_ou'     in b, 'courses_ou présent');
   assert('attentes'       in b, 'attentes présent');
-  assert('jour_envoi'     in b, 'jour_envoi présent');
 }
 
-// 4. Compte 'actif' qui refait le quiz → statut et formule non écrasés
-// Le PATCH ne contient pas statut/formule/menu_envoye.
+// 4. Compte 'actif' qui refait le quiz → statut, formule et jour_envoi non écrasés
+// Le PATCH ne contient pas statut/formule/menu_envoye/jour_envoi.
 // L'INSERT est ignoré (ignore-duplicates) → les valeurs DB sont préservées.
-console.log('\n4. Compte actif refait le quiz — statut et formule inchangés');
+console.log('\n4. Compte actif refait le quiz — données de compte inchangées');
 {
-  // État DB avant quiz : statut='actif', formule='kyno', menu_envoye=true
-  const etatDB = { statut: 'actif', formule: 'kyno', menu_envoye: true };
+  // État DB avant quiz : jour_envoi=5 (vendredi choisi dans l'espace client)
+  const etatDB = { statut: 'actif', formule: 'kyno', menu_envoye: true, jour_envoi: 5 };
 
   // Simuler l'effet du PATCH : seuls les champs du patch body sont mis à jour
   const patch = buildFoyerPatchBody({ ...quizData, email: 'actif@example.com' });
@@ -78,6 +79,7 @@ console.log('\n4. Compte actif refait le quiz — statut et formule inchangés')
   assert(etatApres.statut      === 'actif', 'statut reste actif après quiz');
   assert(etatApres.formule     === 'kyno',  'formule reste kyno après quiz');
   assert(etatApres.menu_envoye === true,    'menu_envoye reste true après quiz');
+  assert(etatApres.jour_envoi  === 5,       'jour_envoi reste 5 (vendredi) après quiz');
 }
 
 // 5. buildFoyerInsertBody : statut transmis tel quel (pas de valeur par défaut parasite)

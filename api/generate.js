@@ -75,13 +75,14 @@ function parseJourEnvoi(v) {
 }
 
 // Champs à ne poser qu'à la création du compte (INSERT ignoré sur conflit).
-// Ne jamais écraser statut, plan, menu_envoye ou source d'un compte existant.
+// Ne jamais écraser statut, plan, menu_envoye, jour_envoi ou source d'un compte existant.
 function buildFoyerInsertBody(data, statut) {
   return {
     email:       data.email,
     statut,
     plan:        data.plan || 'waitlist',
     menu_envoye: false,
+    jour_envoi:  parseJourEnvoi(data.jourEnvoi),
     source:      data.source ? String(data.source).slice(0, 50) : null,
   };
 }
@@ -94,7 +95,6 @@ function buildFoyerPatchBody(data) {
     temps_prep:     data.tempsPrep || null,
     courses_ou:     mergeAutre(data.coursesOu, null),
     attentes:       data.attentes && data.attentes.trim() ? data.attentes.trim() : null,
-    jour_envoi:     parseJourEnvoi(data.jourEnvoi),
   };
 }
 
