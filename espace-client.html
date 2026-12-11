@@ -2053,7 +2053,7 @@ function renderRapport(p) {
     '<p class="rapport-titre">Rapport nutritionnel de ' + esc(nom) + '</p>' +
     (dateStr ? '<span class="rapport-date">' + dateStr + '</span>' : '') +
     '</div>' +
-    '<div class="rapport-html-body">' + p.rapport_html + '</div>' +
+    '<div class="rapport-html-body">' + sanitizeRapportHtml(p.rapport_html) + '</div>' +
     '</div>' +
     '</div>';
 }
@@ -2635,6 +2635,22 @@ function toArr(val) {
 function toArrRaw(val) { if (Array.isArray(val)) return val.filter(Boolean); if (typeof val === 'string' && val.trim()) { const s = val.trim(); if (s.startsWith('[')) { try { const p = JSON.parse(s); if (Array.isArray(p)) return p.filter(Boolean); } catch(e) {} } return s.split(',').map(x => x.trim()).filter(Boolean); } return []; }
 function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; }
 function esc(t) { if (t == null) return ''; return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function sanitizeRapportHtml(html) {
+  if (!html) return '';
+  var ALLOWED = new Set(['h2','h3','p','ul','ol','li','strong','em','br']);
+  var s = String(html);
+  s = s.replace(/<(script|style|iframe)[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
+  s = s.replace(/<(\/?)([a-zA-Z][a-zA-Z0-9]*)([^>]*)>/g, function(_m, slash, rawTag, attrs) {
+    var tag = rawTag.toLowerCase();
+    if (!ALLOWED.has(tag)) return '';
+    attrs = attrs.replace(/\s+on\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*)/gi, '');
+    attrs = attrs.replace(/(?:href|src)\s*=\s*"javascript:[^"]*"/gi, '');
+    attrs = attrs.replace(/(?:href|src)\s*=\s*'javascript:[^']*'/gi, '');
+    attrs = attrs.replace(/(?:href|src)\s*=\s*javascript:[^\s>]*/gi, '');
+    return '<' + slash + tag + attrs + '>';
+  });
+  return s;
+}
 function listeNoms(noms) { if (!noms || !noms.length) return ''; if (noms.length === 1) return noms[0]; return noms.slice(0, -1).join(', ') + ' et ' + noms[noms.length - 1]; }
 function renderIaText(t) { if (t == null) return ''; return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>'); }
 function formatMonth(iso) { if (!iso) return 'récemment'; try { return new Date(iso).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }); } catch (e) { return 'récemment'; } }

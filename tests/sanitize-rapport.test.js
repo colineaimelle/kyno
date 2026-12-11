@@ -1,0 +1,106 @@
+// tests/sanitize-rapport.test.js
+'use strict';
+
+const { sanitizeRapportHtml } = require('../api/_lib/sanitize-rapport');
+
+let passed = 0;
+let failed = 0;
+
+function assert(condition, message) {
+  if (condition) {
+    console.log('  ✓  ' + message);
+    passed++;
+  } else {
+    console.error('  ✗  ' + message);
+    failed++;
+  }
+}
+
+console.log('\n=== Tests sanitize-rapport.js ===\n');
+
+// 1. Balises autorisées conservées
+console.log('1. Balises autorisées');
+{
+  const input = '<h2>Titre</h2><p style="margin:0 0 18px;"><strong style="color:#451A36;">Gras</strong> et <em>italique</em></p><ul><li>item</li></ul><br>';
+  const out = sanitizeRapportHtml(input);
+  assert(out.includes('<h2>'), 'h2 conservé');
+  assert(out.includes('<p '), 'p avec style conservé');
+  assert(out.includes('<strong '), 'strong avec style conservé');
+  assert(out.includes('<em>'), 'em conservé');
+  assert(out.includes('<ul>'), 'ul conservé');
+  assert(out.includes('<li>'), 'li conservé');
+  assert(out.includes('<br>'), 'br conservé');
+}
+
+// 2. <script> supprimé avec son contenu
+console.log('\n2. Suppression <script>');
+{
+  const input = '<p>Bonjour</p><script>alert("xss")</script><p>Suite</p>';
+  const out = sanitizeRapportHtml(input);
+  assert(!out.includes('<script'), '<script> tag supprimé');
+  assert(!out.includes('alert'), 'contenu du script supprimé');
+  assert(out.includes('<p>Bonjour</p>'), 'contenu légitime conservé');
+  assert(out.includes('<p>Suite</p>'), 'texte après script conservé');
+}
+
+// 3. <img onerror> supprimé
+console.log('\n3. Suppression <img onerror>');
+{
+  const input = '<p>Texte</p><img src="x" onerror="alert(1)"><p>Fin</p>';
+  const out = sanitizeRapportHtml(input);
+  assert(!out.includes('<img'), '<img> tag supprimé (balise non autorisée)');
+  assert(!out.includes('onerror'), 'attribut onerror supprimé');
+  assert(out.includes('<p>Texte</p>'), 'texte autour conservé');
+}
+
+// 4. Attributs on* sur balise autorisée supprimés
+console.log('\n4. Suppression attributs on*');
+{
+  const input = '<p onclick="alert(1)" style="margin:0;">Clic</p>';
+  const out = sanitizeRapportHtml(input);
+  assert(!out.includes('onclick'), 'onclick supprimé');
+  assert(out.includes('style="margin:0;"'), 'style conservé');
+  assert(out.includes('Clic'), 'texte conservé');
+}
+
+// 5. href javascript: supprimé
+console.log('\n5. Suppression javascript: href');
+{
+  const input = '<p>Lien : <a href="javascript:alert(1)">clique</a></p>';
+  const out = sanitizeRapportHtml(input);
+  assert(!out.includes('<a'), '<a> tag supprimé (balise non autorisée)');
+  assert(!out.includes('javascript:'), 'javascript: supprimé');
+  assert(out.includes('clique'), 'texte du lien conservé');
+}
+
+// 6. <style> supprimé avec son contenu
+console.log('\n6. Suppression <style>');
+{
+  const input = '<style>body{display:none}</style><p>Visible</p>';
+  const out = sanitizeRapportHtml(input);
+  assert(!out.includes('<style'), '<style> supprimé');
+  assert(!out.includes('display:none'), 'contenu du style supprimé');
+  assert(out.includes('<p>Visible</p>'), 'texte légitime conservé');
+}
+
+// 7. <iframe> supprimé
+console.log('\n7. Suppression <iframe>');
+{
+  const input = '<p>Avant</p><iframe src="https://evil.com"></iframe><p>Après</p>';
+  const out = sanitizeRapportHtml(input);
+  assert(!out.includes('<iframe'), '<iframe> supprimé');
+  assert(out.includes('<p>Avant</p>'), 'texte avant conservé');
+  assert(out.includes('<p>Après</p>'), 'texte après conservé');
+}
+
+// 8. Null / vide
+console.log('\n8. Cas limites');
+{
+  assert(sanitizeRapportHtml(null) === '', 'null → chaîne vide');
+  assert(sanitizeRapportHtml('') === '', 'chaîne vide → chaîne vide');
+  assert(sanitizeRapportHtml('<p>OK</p>') === '<p>OK</p>', 'HTML propre inchangé');
+}
+
+console.log('\n' + '─'.repeat(40));
+console.log(passed + ' réussi(s)  |  ' + failed + ' échec(s)');
+if (failed > 0) process.exit(1);

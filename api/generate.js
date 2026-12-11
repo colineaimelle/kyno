@@ -6,6 +6,7 @@ const { waitUntil } = require('@vercel/functions');
 const { besoinKcalJour } = require('./_lib/energie');
 const { reglesPourChien } = require('./_lib/regles');
 const { genererJeton } = require('./_lib/connexion-jeton');
+const { sanitizeRapportHtml } = require('./_lib/sanitize-rapport');
 
 // ── TOOL — rapport nutritionnel (outil forcé) ───────────────
 const TOOL_RAPPORT = {
@@ -24,11 +25,10 @@ const TOOL_RAPPORT = {
         items: {
           type: 'object',
           properties: {
-            emoji:  { type: 'string', description: 'Un seul emoji' },
             titre:  { type: 'string', description: 'Titre court (5 mots max)' },
             texte:  { type: 'string', description: 'Explication courte (25 mots max)' }
           },
-          required: ['emoji', 'titre', 'texte']
+          required: ['titre', 'texte']
         },
         minItems: 3,
         maxItems: 5
@@ -355,7 +355,7 @@ async function generateAndSend(data) {
   const toolInput = toolBlock ? toolBlock.input : {};
   const rapportMarkdown = toolInput.rapport_markdown || '';
   const pointsCles = Array.isArray(toolInput.points_cles) ? toolInput.points_cles : [];
-  const rapportHtml = rapportMarkdownToHtml(rapportMarkdown);
+  const rapportHtml = sanitizeRapportHtml(rapportMarkdownToHtml(rapportMarkdown));
 
   const prenomChien = data.prenom;
   const statut = data.plan === 'beta' ? 'beta' : 'waitlist';
@@ -452,7 +452,7 @@ async function sendEmailRapport(email, prenom, rapport, data, pointsCles) {
   const saison = getSaison();
   const pm = data.poids ? Math.pow(parseFloat(data.poids), 0.75).toFixed(2) : null;
 
-  const htmlRapport = rapportMarkdownToHtml(rapport);
+  const htmlRapport = sanitizeRapportHtml(rapportMarkdownToHtml(rapport));
 
   // Créer un jeton de connexion en un clic (valable 7 jours, usage unique)
   let accessUrl = `${SITE_URL}/acces.html?email=${encodeURIComponent(email)}`; // repli
@@ -516,8 +516,7 @@ function buildEmailHtml(prenom, htmlContent, accessUrl, data = {}, pointsCles = 
           ${pointsCles.map(pt => `<tr><td style="padding:0 0 8px;">
             <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#DDF3F1;border:2px solid #451A36;border-radius:12px;overflow:hidden;">
               <tr>
-                <td style="width:46px;text-align:center;font-size:20px;padding:12px 6px 12px 14px;vertical-align:middle;">${htmlEsc(pt.emoji)}</td>
-                <td style="padding:11px 14px 11px 8px;vertical-align:middle;">
+                <td style="padding:11px 14px;vertical-align:middle;">
                   <div style="font-family:Arial,Helvetica,sans-serif;font-weight:700;font-size:14px;color:#451A36;margin-bottom:3px;">${htmlEsc(pt.titre)}</div>
                   <div style="font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#451A36;line-height:1.45;">${htmlEsc(pt.texte)}</div>
                 </td>
