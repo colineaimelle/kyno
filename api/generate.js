@@ -11,17 +11,17 @@ const { sanitizeRapportHtml } = require('./_lib/sanitize-rapport');
 // ── TOOL — rapport nutritionnel (outil forcé) ───────────────
 const TOOL_RAPPORT = {
   name: 'rapport_nutritionnel',
-  description: 'Retourne le rapport nutritionnel complet et les points clés. Les points clés respectent les mêmes règles que le rapport : pas de "naturopathie", pas de promesse de soin ; verbes : "soutenir", "favoriser", "accompagner".',
+  description: 'Retourne le rapport nutritionnel narratif complet (12 sections) et l\'encadré "En bref". Règles : pas de "naturopathie", pas de promesse de soin ; verbes : "soutenir", "favoriser", "accompagner".',
   input_schema: {
     type: 'object',
     properties: {
       rapport_markdown: {
         type: 'string',
-        description: 'Rapport nutritionnel complet (600-800 mots) en markdown. Titres ## , **gras**.'
+        description: 'Rapport nutritionnel narratif complet (900-1200 mots), 12 sections structurées avec titres ## en français, **gras** pour les points importants.'
       },
-      points_cles: {
+      en_bref: {
         type: 'array',
-        description: '3 à 5 points clés courts tirés du rapport.',
+        description: '3 à 5 points courts résumant les priorités du rapport. Alimentent l\'encadré "En bref" en haut du rapport.',
         items: {
           type: 'object',
           properties: {
@@ -34,7 +34,7 @@ const TOOL_RAPPORT = {
         maxItems: 5
       }
     },
-    required: ['rapport_markdown', 'points_cles']
+    required: ['rapport_markdown', 'en_bref']
   }
 };
 
@@ -182,7 +182,6 @@ async function saveChienToSupabase(email, data, ordre, rapportHtml) {
 // ── PROMPT RAPPORT ─────────────────────────────────────────
 function buildRapportPrompt(data, saison, pm, besoin) {
 
-  // Mapping champs nouveau quiz
   const alimentation    = mergeAutre(data.alimentation, data.alimentationAutre);
   const intolerances    = mergeAutre(data.intolerances, data.intolerancesAutre, ['aucune']);
   const tracas          = mergeAutre(data.tracasQuotidiens, null, ['aucun']);
@@ -196,7 +195,6 @@ function buildRapportPrompt(data, saison, pm, besoin) {
 
   const nom = data.prenom || 'ton chien';
 
-  // Construire le profil chien pour reglesPourChien (compatible avec les champs Supabase)
   const profilChien = {
     race:         data.race || '',
     poids:        data.poids || null,
@@ -218,8 +216,10 @@ function buildRapportPrompt(data, saison, pm, besoin) {
     .map(r => r.conseilProprietaire)
     .filter((v, i, a) => a.indexOf(v) === i);
 
+  const besoinStr = besoin ? `**${besoin} kcal/jour**` : '(calculer depuis le poids)';
+
   return `Tu es Kyno, expert en nutrition canine individualisée basé sur les références NRC 2006 et FEDIAF 2023. Ton ton est chaleureux, expert et direct. Tu tutoies le propriétaire et parles du chien par son prénom "${nom}". Tu ne donnes JAMAIS de quantités en grammes dans ce rapport — uniquement dans le menu séparé.
-N'utilise jamais le mot « naturopathie ». Dis « au rythme des saisons et de son caractère », « des aliments choisis pour lui ». Pour les bénéfices : « soutenir », « favoriser », « accompagner » — jamais « soigner », « guérir », « prévenir la maladie ». Si un symptôme dure (selles anormales > 48 h, vomissements répétés, démangeaisons persistantes) : renvoie vers le vétérinaire.
+N'utilise jamais le mot « naturopathie ». Pour les bénéfices : « soutenir », « favoriser », « accompagner » — jamais « soigner », « guérir », « prévenir la maladie ». Si un symptôme dure (selles anormales > 48 h, vomissements répétés, démangeaisons persistantes) : renvoie vers le vétérinaire.
 
 ## PROFIL DE ${nom.toUpperCase()}
 - Prénom : ${nom}
@@ -249,11 +249,8 @@ N'utilise jamais le mot « naturopathie ». Dis « au rythme des saisons et de s
 - Objectif(s) : ${objectifs.length > 0 ? objectifs.join(', ') : 'non renseigné'}
 - Attentes libres : ${attentes || 'aucune'}
 
-## BESOIN ÉNERGÉTIQUE
-${besoin
-  ? `Besoin estimé de ${nom} : **${besoin} kcal/jour** (RER = 70 × ${pm}^0,75 × coefficient activité/statut).`
-  : `Calcule le BEE de ${nom} : RER = 70 × ${data.poids || '?'}^0,75, puis applique le coefficient selon l'activité (${data.activite || 'modéré'}).`}
-Explique ce chiffre simplement au propriétaire. Ne donne pas de quantités en grammes ici.
+## BESOIN ÉNERGÉTIQUE — VALEUR FIXE
+⚠️ CONSIGNE IMPÉRATIVE : le besoin journalier de ${nom} est ${besoinStr}. Cette valeur est calculée par le moteur de Kyno (RER × coefficient activité/statut, NRC 2006). Tu DOIS afficher EXACTEMENT cette valeur dans la section 3. NE LA RECALCULE PAS depuis le poids brut — le calcul est déjà fait.
 
 ## AJUSTEMENTS NUTRITIONNELS POUR ${nom.toUpperCase()}
 ${consignesMenu || '(aucun ajustement spécifique)'}
@@ -261,40 +258,91 @@ ${consignesMenu || '(aucun ajustement spécifique)'}
 ## CONSEILS AU PROPRIÉTAIRE
 ${conseils.length > 0 ? conseils.map(c => `  - ${c}`).join('\n') : '(aucun conseil spécifique)'}
 
-## COMPLÉMENTS PRIORITAIRES
-Les 3-5 compléments clés avec dosages selon le poids métabolique (${pm} kg PM).
+## COMPLÉMENTS — RÈGLE DES DOSES
+Pour chaque complément recommandé : indique QUOI et POURQUOI (justifié par le profil de ${nom}). Ne donne PAS de dose chiffrée — sauf pour le CMV (complément minéral et vitaminé) et l'huile végétale dont Kyno calcule les doses séparément. Pour tous les autres compléments, ajoute : "dosage selon la notice ou l'avis de ton vétérinaire".
 Rappel : oméga-3 + vitamine E ensemble, CMV obligatoire en ration ménagère.
 
-## ALERTES
-- Aliments interdits : raisin, oignon/ail/poireau, chocolat, xylitol, os cuits, avocat, macadamia
-${intolerances.length > 0 ? `- Intolérances à éviter absolument : ${intolerances.join(', ')}` : ''}
-${traitements !== 'aucun' ? `- Traitements en cours (${traitements}) : vérifie les interactions possibles avec l'alimentation.` : ''}
-${maladies.length > 0 ? `- Maladies diagnostiquées (${maladies.join(', ')}) : adapter le plan en conséquence et consulter le vétérinaire.` : ''}
+## ALIMENTS INTERDITS
+Raisin, oignon/ail/poireau, chocolat, xylitol, os cuits, avocat, macadamia.${intolerances.length > 0 ? `\nIntolérances à éviter absolument : ${intolerances.join(', ')}.` : ''}${traitements !== 'aucun' ? `\nTraitements en cours (${traitements}) : vérifie les interactions possibles avec l'alimentation.` : ''}${maladies.length > 0 ? `\nMaladies diagnostiquées (${maladies.join(', ')}) : adapter le plan en conséquence et consulter le vétérinaire.` : ''}
 
-## FORMAT DU RAPPORT (600-800 mots)
-Structure :
-1. Titre accrocheur personnalisé avec le prénom de ${nom}
-2. Résumé du profil en 3-4 lignes percutantes
-3. BEE calculé et expliqué simplement (sans grammes)
-4. Ce qui manque dans son alimentation actuelle (${alimentation.join(', ') || 'non renseigné'})
-5. Ajustements nutritionnels spécifiques au profil (d'après la section ci-dessus)
-6. Conseils pratiques au propriétaire
-7. Compléments prioritaires avec dosages
-8. Aliments à éviter absolument
-9. Ce que ça va changer en 4-6 semaines
-10. Phrase finale : "Ton menu de la semaine t'attend dans ton espace Kyno."
+## FORMAT DU RAPPORT (900-1200 mots, titres ## en français)
 
-Note légale : Ce rapport est éducatif et ne remplace pas un avis vétérinaire.`;
+12 sections obligatoires — prénom ${nom} dans les titres :
+
+**## 1. [Titre personnalisé et accrocheur pour ${nom}]**
+Un titre court et chaleureux incluant le prénom.
+
+**## 2. Son profil en un coup d'œil**
+Portrait narratif de ${nom} en 3-5 lignes : race, âge, caractère, mode de vie. Rend le propriétaire fier.
+
+**## 3. Son énergie : combien il lui faut**
+Affiche EXACTEMENT ${besoinStr} (valeur fixe — ne recalcule pas). Explique simplement ce que ça signifie au quotidien, sans grammes.
+
+**## 4. Ce qui manque dans son alimentation actuelle**
+Analyse ce que l'alimentation actuelle (${alimentation.join(', ') || 'non renseignée'}) couvre et ce qui manque potentiellement.
+
+**## 5. Ses besoins spécifiques**
+Ajustements nutritionnels liés à son profil précis (d'après les consignes ci-dessus).
+
+**## 6. Points de vigilance liés à sa race**
+Points spécifiques à la race (${data.race || 'non renseignée'}) : prédispositions, sensibilités, recommandations.
+
+**## 7. Ajustement de saison**
+Adaptations concrètes à la saison actuelle : ${saison}.
+
+**## 8. Alimentation et comportement**
+Lien entre ${comportement.length > 0 ? comportement.join(', ') : 'le comportement alimentaire'} et la nutrition. Conseils pratiques.
+
+**## 9. Compléments prioritaires**
+3-5 compléments avec justification personnalisée pour ${nom}. Appliquer la règle des doses ci-dessus.
+
+**## 10. Aliments interdits**
+Liste claire des aliments à bannir absolument. Rappel des intolérances et allergies propres à ${nom}.
+
+**## 11. Ce que tu pourras observer**
+⚠️ FORMULATION PRUDENTE OBLIGATOIRE : utilise "souvent", "chez beaucoup de chiens", "peut aider à", "on observe fréquemment". N'écris JAMAIS "effets documentés", JAMAIS de promesse ou garantie. Ce sont des observations fréquentes, pas des certitudes.
+
+**## 12. À retenir**
+Deux éléments obligatoires :
+- Rappel légal : "Ce rapport est un outil éducatif et ne remplace pas un avis vétérinaire. En cas de pathologie ou de traitement en cours, consulte ton vétérinaire avant tout changement alimentaire."
+${isPreLaunch()
+    ? '- Invite à découvrir l\'espace Kyno pour consulter ce rapport complet, et à rejoindre la liste d\'attente pour le menu personnalisé. Ne promets PAS de menu immédiat.'
+    : '- Renvoie vers l\'espace Kyno pour découvrir le menu personnalisé de la semaine.'}`;
 }
 
 // ── CONVERSION MARKDOWN → HTML ─────────────────────────────
+function applyInline(text) {
+  return text.replace(/\*\*(.*?)\*\*/g, '<strong style="color:#451A36;font-weight:700;">$1</strong>');
+}
+
 function rapportMarkdownToHtml(md) {
-  return (md || '')
-    .replace(/\n\n/g, '</p><p style="margin:0 0 18px;">')
-    .replace(/\n/g, '<br>')
-    .replace(/\*\*(.*?)\*\*/g, '<strong style="color:#451A36;">$1</strong>')
-    .replace(/^/, '<p style="margin:0 0 18px;">')
-    .replace(/$/, '</p>');
+  if (!md) return '';
+  return md.split(/\n\n+/).map(block => {
+    block = block.trim();
+    if (!block) return '';
+    const h2m = block.match(/^##\s+(.+)$/);
+    if (h2m) return `<h2 style="font-size:18px;font-weight:700;color:#451A36;margin:22px 0 8px;font-family:Arial,Helvetica,sans-serif;">${applyInline(h2m[1])}</h2>`;
+    const h3m = block.match(/^###\s+(.+)$/);
+    if (h3m) return `<h3 style="font-size:16px;font-weight:700;color:#451A36;margin:16px 0 6px;font-family:Arial,Helvetica,sans-serif;">${applyInline(h3m[1])}</h3>`;
+    if (/^---+$/.test(block)) return '<hr style="border:none;border-top:2px solid #E8DCC6;margin:18px 0;">';
+    if (/^[-*] /.test(block)) {
+      const items = block.split('\n').filter(l => /^[-*] /.test(l.trim())).map(l => l.replace(/^[-*] /, '').trim());
+      return '<ul style="margin:0 0 14px;padding-left:22px;">' + items.map(i => `<li style="margin-bottom:4px;line-height:1.6;">${applyInline(i)}</li>`).join('') + '</ul>';
+    }
+    if (/^\d+\. /.test(block)) {
+      const items = block.split('\n').filter(l => /^\d+\. /.test(l.trim())).map(l => l.replace(/^\d+\. /, '').trim());
+      return '<ol style="margin:0 0 14px;padding-left:22px;">' + items.map(i => `<li style="margin-bottom:4px;line-height:1.6;">${applyInline(i)}</li>`).join('') + '</ol>';
+    }
+    return `<p style="margin:0 0 14px;line-height:1.6;font-family:Arial,Helvetica,sans-serif;">${applyInline(block.replace(/\n/g, '<br>'))}</p>`;
+  }).join('');
+}
+
+function buildEnBrefHtml(enBref) {
+  if (!enBref.length) return '';
+  const items = enBref.map(pt =>
+    `<li style="margin-bottom:8px;line-height:1.5;"><strong>${htmlEsc(pt.titre)}</strong> — ${htmlEsc(pt.texte)}</li>`
+  ).join('');
+  return `<p style="margin:0 0 8px;font-weight:700;font-size:16px;color:#451A36;font-family:Arial,Helvetica,sans-serif;">En bref</p><ul style="background:#DDF3F1;border:2px solid #E8DCC6;border-radius:12px;padding:12px 12px 12px 32px;margin:0 0 24px;list-style-type:disc;">${items}</ul>`;
 }
 
 // ── JWT — email vérifié depuis le header Authorization ─────
@@ -341,7 +389,7 @@ async function generateAndSend(data) {
       tools: [TOOL_RAPPORT],
       tool_choice: { type: 'tool', name: 'rapport_nutritionnel' },
       system: buildRapportPrompt(data, saison, pm, besoin),
-      messages: [{ role: 'user', content: 'Génère le rapport nutritionnel et les points clés.' }]
+      messages: [{ role: 'user', content: `Génère le rapport nutritionnel complet et l'encadré "En bref".` }]
     })
   });
 
@@ -354,8 +402,8 @@ async function generateAndSend(data) {
   const toolBlock = rapportResult.content.find(b => b.type === 'tool_use');
   const toolInput = toolBlock ? toolBlock.input : {};
   const rapportMarkdown = toolInput.rapport_markdown || '';
-  const pointsCles = Array.isArray(toolInput.points_cles) ? toolInput.points_cles : [];
-  const rapportHtml = sanitizeRapportHtml(rapportMarkdownToHtml(rapportMarkdown));
+  const enBref = Array.isArray(toolInput.en_bref) ? toolInput.en_bref : [];
+  const rapportHtml = sanitizeRapportHtml(buildEnBrefHtml(enBref) + rapportMarkdownToHtml(rapportMarkdown));
 
   const prenomChien = data.prenom;
   const statut = data.plan === 'beta' ? 'beta' : 'waitlist';
@@ -364,7 +412,7 @@ async function generateAndSend(data) {
   const ordre = data.email ? await getNextOrdreForEmail(data.email) : 1;
 
   await Promise.all([
-    data.email ? sendEmailRapport(data.email, prenomChien, rapportMarkdown, data, pointsCles) : Promise.resolve(),
+    data.email ? sendEmailRapport(data.email, prenomChien, rapportMarkdown, data, enBref) : Promise.resolve(),
     data.email ? saveChienToSupabase(data.email, data, ordre, rapportHtml) : Promise.resolve(),
     (!ajoutChien && data.email) ? saveFoyerToSupabase(data, statut) : Promise.resolve(),
   ]);
@@ -447,7 +495,7 @@ module.exports = async function handler(req, res) {
 };
 
 // ── EMAIL RAPPORT ──────────────────────────────────────────
-async function sendEmailRapport(email, prenom, rapport, data, pointsCles) {
+async function sendEmailRapport(email, prenom, rapport, data, enBref) {
   prenom = capitalize(prenom);
   const saison = getSaison();
   const pm = data.poids ? Math.pow(parseFloat(data.poids), 0.75).toFixed(2) : null;
@@ -487,7 +535,7 @@ async function sendEmailRapport(email, prenom, rapport, data, pointsCles) {
       sender: { name: 'Kyno', email: CONTACT_EMAIL },
       to: [{ email, name: prenom }],
       subject: `Le rapport nutritionnel de ${prenom} est prêt`,
-      htmlContent: buildEmailHtml(prenom, htmlRapport, accessUrl, data, pointsCles || [])
+      htmlContent: buildEmailHtml(prenom, htmlRapport, accessUrl, data, enBref || [])
     })
   });
   if (!emailRes.ok) {
@@ -499,29 +547,19 @@ async function sendEmailRapport(email, prenom, rapport, data, pointsCles) {
 // ── TEMPLATE EMAIL ─────────────────────────────────────────
 function htmlEsc(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
-function buildEmailHtml(prenom, htmlContent, accessUrl, data = {}, pointsCles = []) {
-  const scoreMatch = (htmlContent || '').match(/score\s*sant[ée]\s*[:=]\s*(\d+)/i)
-    || (htmlContent || '').match(/(\d{2,3})\s*\/\s*100/);
-  const scoreSante = scoreMatch ? scoreMatch[1] + '/100' : null;
-
-  const scoreRow = scoreSante
-    ? `<tr><td style="padding:11px 16px;background:#DDF3F1;font-weight:700;font-size:15px;color:#451A36;font-family:Arial,Helvetica,sans-serif;">Score sant&eacute;&nbsp;&nbsp;&nbsp;<b>${scoreSante}</b></td></tr>`
-    : '';
-
-  const pointsClesHtml = pointsCles.length ? `
-        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;">
-          <tr><td style="padding:0 0 10px;font-family:Arial,Helvetica,sans-serif;font-weight:700;font-size:14px;color:#451A36;">
-            Les points cl&eacute;s pour ${prenom}&nbsp;:
+function buildEmailHtml(prenom, htmlContent, accessUrl, data = {}, enBref = []) {
+  const enBrefHtml = enBref.length ? `
+        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;border:3px solid #451A36;border-radius:16px;overflow:hidden;">
+          <tr><td style="background:#DDF3F1;padding:12px 16px;font-family:Arial,Helvetica,sans-serif;font-weight:700;font-size:15px;color:#451A36;">
+            En bref
           </td></tr>
-          ${pointsCles.map(pt => `<tr><td style="padding:0 0 8px;">
-            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#DDF3F1;border:2px solid #451A36;border-radius:12px;overflow:hidden;">
-              <tr>
-                <td style="padding:11px 14px;vertical-align:middle;">
-                  <div style="font-family:Arial,Helvetica,sans-serif;font-weight:700;font-size:14px;color:#451A36;margin-bottom:3px;">${htmlEsc(pt.titre)}</div>
-                  <div style="font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#451A36;line-height:1.45;">${htmlEsc(pt.texte)}</div>
-                </td>
-              </tr>
-            </table>
+          ${enBref.map(pt => `<tr><td style="padding:0;border-top:2px solid #E8DCC6;">
+            <table width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+              <td style="padding:10px 16px;vertical-align:top;">
+                <div style="font-family:Arial,Helvetica,sans-serif;font-weight:700;font-size:13px;color:#451A36;margin-bottom:2px;">${htmlEsc(pt.titre)}</div>
+                <div style="font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#451A36;line-height:1.5;">${htmlEsc(pt.texte)}</div>
+              </td>
+            </tr></table>
           </td></tr>`).join('')}
         </table>` : '';
 
@@ -541,28 +579,17 @@ function buildEmailHtml(prenom, htmlContent, accessUrl, data = {}, pointsCles = 
 
     <tr>
       <td style="padding:30px 32px 26px;">
-        <h1 style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:28px;line-height:1.25;font-weight:700;color:#451A36;">
-          Le rapport nutritionnel de <span style="display:inline-block;background:#F27A9B;border:3px solid #451A36;border-radius:10px;padding:0 8px 2px;">${prenom}</span> est pr&ecirc;t
+        <h1 style="margin:0 0 20px;font-family:Arial,Helvetica,sans-serif;font-size:26px;line-height:1.25;font-weight:700;color:#451A36;">
+          Le rapport nutritionnel de <span style="display:inline-block;background:#F27A9B;border:3px solid #451A36;border-radius:10px;padding:0 8px 2px;">${prenom}</span>
         </h1>
-        <p style="margin:0 0 16px;font-size:16px;line-height:1.6;color:#451A36;font-family:Arial,Helvetica,sans-serif;">
-          ${isPreLaunch()
-            ? 'Son profil complet t&apos;attend&nbsp;: ses besoins, son score sant&eacute; et ses compl&eacute;ments cibl&eacute;s.'
-            : 'Son profil complet t&apos;attend&nbsp;: ses besoins, son score sant&eacute;, ses menus de la semaine et ses compl&eacute;ments cibl&eacute;s.'}
-        </p>
-        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border:3px solid #451A36;border-radius:16px;overflow:hidden;margin:0 0 20px;">
-          ${scoreRow}
-          <tr><td style="padding:11px 16px;${scoreSante ? 'border-top:2px solid #E8DCC6;' : 'background:#DDF3F1;font-weight:700;'}font-size:15px;color:#451A36;font-family:Arial,Helvetica,sans-serif;">
-            Besoins calcul&eacute;s&nbsp;&nbsp;&nbsp;<b>NRC 2006 et FEDIAF 2023</b>
-          </td></tr>
-          <tr><td style="padding:11px 16px;border-top:2px solid #E8DCC6;font-size:15px;color:#451A36;font-family:Arial,Helvetica,sans-serif;">
-            M&eacute;thode&nbsp;&nbsp;&nbsp;<b>Ration m&eacute;nag&egrave;re individuelle</b>
-          </td></tr>
-        </table>
-        ${pointsClesHtml}
-        <table cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;">
+        ${enBrefHtml}
+        <div style="font-size:15px;line-height:1.6;color:#451A36;font-family:Arial,Helvetica,sans-serif;">
+          ${htmlContent}
+        </div>
+        <table cellpadding="0" cellspacing="0" border="0" style="margin:24px 0 20px;">
           <tr>
             <td bgcolor="#E5432F" style="border-radius:999px;border:3px solid #451A36;">
-              <a href="${accessUrl}" style="display:inline-block;padding:14px 26px;color:#FFF4E0;font-family:Arial,Helvetica,sans-serif;font-size:17px;font-weight:700;text-decoration:none;white-space:nowrap;">Lire tout le rapport de ${prenom}</a>
+              <a href="${accessUrl}" style="display:inline-block;padding:14px 26px;color:#FFF4E0;font-family:Arial,Helvetica,sans-serif;font-size:17px;font-weight:700;text-decoration:none;white-space:nowrap;">Acc&eacute;der &agrave; mon espace Kyno</a>
             </td>
           </tr>
         </table>
