@@ -5,10 +5,11 @@
 const { waitUntil } = require('@vercel/functions');
 const { besoinKcalJour } = require('./_lib/energie');
 const { reglesPourChien } = require('./_lib/regles');
+const { genererJeton } = require('./_lib/connexion-jeton');
 
 const SITE_URL = process.env.SITE_URL
   || (process.env.VERCEL_BRANCH_URL ? 'https://' + process.env.VERCEL_BRANCH_URL : null)
-  || (process.env.VERCEL_URL ? 'https://' + process.env.VERCEL_URL : 'https://kyno.fr');
+  || (process.env.VERCEL_URL ? 'https://' + process.env.VERCEL_URL : 'https://monkyno.fr');
 const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'colinemngl@gmail.com';
 
 const DATE_OUVERTURE = '2027-01-04';
@@ -409,7 +410,28 @@ async function sendEmailRapport(email, prenom, rapport, data) {
     .replace(/^/, '<p style="margin:0 0 18px;">')
     .replace(/$/, '</p>');
 
-  const accessUrl = `${SITE_URL}/acces.html?email=${encodeURIComponent(email)}`;
+  // Créer un jeton de connexion en un clic (valable 7 jours, usage unique)
+  let accessUrl = `${SITE_URL}/acces.html?email=${encodeURIComponent(email)}`; // repli
+  try {
+    const { raw, hash, expire_le } = genererJeton();
+    const sbRes = await fetch(`${process.env.SUPABASE_URL}/rest/v1/connexion_jetons`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'apikey': process.env.SUPABASE_SERVICE_KEY,
+        'Authorization': `Bearer ${process.env.SUPABASE_SERVICE_KEY}`,
+        'Prefer': 'return=minimal',
+      },
+      body: JSON.stringify({ email, hash, expire_le }),
+    });
+    if (sbRes.ok) {
+      accessUrl = `${SITE_URL}/connexion?t=${raw}&email=${encodeURIComponent(email)}`;
+    } else {
+      console.error('[generate] stockage jeton connexion:', sbRes.status);
+    }
+  } catch (e) {
+    console.error('[generate] creation jeton connexion:', e.message);
+  }
 
   const emailRes = await fetch('https://api.brevo.com/v3/smtp/email', {
     method: 'POST',

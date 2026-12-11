@@ -8,7 +8,7 @@ const { enregistrerMenuChien }           = require('./_lib/enregistrerMenuChien'
 
 const SITE_URL = process.env.SITE_URL
   || (process.env.VERCEL_BRANCH_URL ? 'https://' + process.env.VERCEL_BRANCH_URL : null)
-  || (process.env.VERCEL_URL ? 'https://' + process.env.VERCEL_URL : 'https://kyno.fr');
+  || (process.env.VERCEL_URL ? 'https://' + process.env.VERCEL_URL : 'https://monkyno.fr');
 const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'colinemngl@gmail.com';
 function capitalize(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
 const { detecterTermeNonNie } = require('./_lib/allergenes');
