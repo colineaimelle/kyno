@@ -232,6 +232,30 @@ console.log('\n=== Tests regles.js — resoudreConflits ===\n');
   assert(resoudreConflits(sansPancreas) === sansPancreas, 'sans conflit → liste retournée telle quelle');
 }
 
+console.log('\n=== Tests — enrichissement foyer.environnement ===\n');
+
+{
+  const dec = new Date(2026, 11, 1);
+  const chienBrut = { race: 'labrador', poids: 25, age: '3 à 7 ans' }; // activite vide, environnement absent
+
+  // Sans enrichissement → saison-hiver absente (ni actif, ni extérieur)
+  const sansEnv = reglesPourChien(chienBrut, dec);
+  assert(!hasRegle(sansEnv, 'saison-hiver'), 'chien brut sans activite/environnement → pas saison-hiver');
+
+  // Simulation de genererMenuFoyer : { ...chienBrut, environnement: foyer.environnement }
+  const foyer = { environnement: 'extérieur' };
+  const env = (foyer && foyer.environnement) || '';
+  const chienEnrichi = env ? Object.assign({}, chienBrut, { environnement: env }) : chienBrut;
+  const avecEnv = reglesPourChien(chienEnrichi, dec);
+  assert(hasRegle(avecEnv, 'saison-hiver'), 'chien enrichi avec foyer.environnement=extérieur → saison-hiver');
+
+  // foyer sans environnement → chien brut inchangé
+  const foyerSansEnv = {};
+  const envVide = (foyerSansEnv && foyerSansEnv.environnement) || '';
+  const chienInchange = envVide ? Object.assign({}, chienBrut, { environnement: envVide }) : chienBrut;
+  assert(chienInchange === chienBrut, 'foyer sans environnement → référence originale inchangée');
+}
+
 // ── Résumé ─────────────────────────────────────────────────────────────────────
 console.log(`\n${passed + failed} tests : ${passed} passés, ${failed} échoués\n`);
 if (failed > 0) process.exit(1);

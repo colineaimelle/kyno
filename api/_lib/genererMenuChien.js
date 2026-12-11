@@ -119,8 +119,15 @@ async function envoyerAlerteBloquage(chien, ciblesKcal, raisons1, raisons2) {
 
 
 // ── Pipeline principal ───────────────────────────────────────────────────────
-async function genererMenuFoyer(chiens, foyer, options = {}) {
+async function genererMenuFoyer(chiensRaw, foyer, options = {}) {
   const saison = options.saison || getSaison();
+
+  // foyer.environnement n'est pas sur la ligne chien — on l'injecte une fois ici
+  // pour que reglesPourChien, verifierMenu et menuGen voient tous la même valeur.
+  const env = (foyer && foyer.environnement) || '';
+  const chiens = env
+    ? chiensRaw.map(c => Object.assign({}, c, { environnement: env }))
+    : chiensRaw;
 
   // 1. Cibles énergétiques
   const ciblesKcal = {};

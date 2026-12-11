@@ -148,8 +148,10 @@ module.exports = async function handler(req, res) {
       ? profile.recettes.map(r => `- ${r.moment} : ${r.titre} (${r.ration}g/repas)`).join('\n')
       : 'Aucun menu actif pour le moment.';
 
-    // Règles actives du chien pour ce jour
-    const reglesActives = reglesPourChien(profile, new Date());
+    // Règles actives du chien pour ce jour.
+    // profile.environnement est envoyé par le client (provient de user.environnement côté espace-client).
+    const profileAvecEnv = Object.assign({}, profile, { environnement: profile.environnement || '' });
+    const reglesActives = reglesPourChien(profileAvecEnv, new Date());
     const consignesChat = reglesActives.filter(r => r.consigneMenu).map(r => `  - ${r.consigneMenu}`).join('\n');
     const conseilsChat  = reglesActives
       .filter(r => r.conseilProprietaire)
