@@ -1,5 +1,12 @@
 # TODO — Chantiers en attente
 
+## Jour J avec Vercel Pro : cron orphelins toutes les 15 min
+
+Passer le cron `cron-rapport-orphelins` de `0 5 * * *` (1×/jour, contrainte Hobby) à `*/15 * * * *` dans `vercel.json`.
+Hobby : 1 cron/jour, production uniquement. Pro : fréquence libre.
+
+---
+
 ## quiz-complet.html — Question jour d'envoi
 
 Lors de l'intégration du nouveau quiz 35 questions (`quiz-complet.html`),
