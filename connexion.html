@@ -134,26 +134,27 @@ footer.ky-pied{margin-top:40px;}
     document.getElementById('zone-email-input').style.display = 'block';
   }
 
+  function effacerSessionsLocales() {
+    try {
+      var keysToRemove = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        if (/^sb-.+-auth-token$/.test(localStorage.key(i))) keysToRemove.push(localStorage.key(i));
+      }
+      keysToRemove.forEach(function(k) { localStorage.removeItem(k); });
+    } catch(e) {}
+  }
+
   // ── Initialisation ──────────────────────────────────────────────────────────
   (function init() {
-    // Déjà connecté → espace client directement, sans toucher au jeton
-    if (sessionValide()) {
-      location.replace('/espace-client.html');
-      return;
-    }
-
-    // Redirigé depuis une expiration
-    if (params.get('expired')) {
-      montrerExpire();
-      return;
-    }
-
+    // Sans jeton → vérifier la session ou afficher l'écran expiré
     if (!token) {
+      if (params.get('expired')) { montrerExpire(); return; }
+      if (sessionValide()) { location.replace('/espace-client.html'); return; }
       montrerExpire();
       return;
     }
 
-    // Vérification par POST (les robots ne font que des GET sur l'URL)
+    // Jeton présent → toujours vérifier (permet de remplacer une session d'un autre compte)
     fetch('/api/connexion', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -162,6 +163,8 @@ footer.ky-pied{margin-top:40px;}
     .then(function(r) { return r.json(); })
     .then(function(data) {
       if (data.ok && data.action_link) {
+        // Effacer toute session existante avant d'établir la nouvelle
+        effacerSessionsLocales();
         location.replace(data.action_link);
       } else {
         montrerExpire();

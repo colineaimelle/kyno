@@ -166,7 +166,7 @@ module.exports = async function handler(req, res) {
 
     // ── 2. Générer le menu — ON ATTEND LA FIN avant de répondre ──
     try {
-      await generateMenuInBackground(email);
+      await generateMenuInBackground(email, reqBaseUrl(req));
     } catch (menuErr) {
       console.error('Erreur génération menu:', menuErr);
     }
@@ -183,7 +183,7 @@ module.exports = async function handler(req, res) {
 
 
 // ── GÉNÉRATION DU MENU ─────────────────────────────────────
-async function generateMenuInBackground(email) {
+async function generateMenuInBackground(email, baseUrl) {
   const sbHeaders = {
     'apikey': process.env.SUPABASE_SERVICE_KEY,
     'Authorization': `Bearer ${process.env.SUPABASE_SERVICE_KEY}`
@@ -255,7 +255,7 @@ async function generateMenuInBackground(email) {
     batch_time:   menuData.batch_time,
     cout_semaine: menuData.cout_semaine,
   };
-  await sendEmailMenu(email, prenomChien, emailData);
+  await sendEmailMenu(email, prenomChien, emailData, baseUrl);
 
   console.log(`[magic-link] Menu généré et envoyé pour ${prenomChien} (${email})`);
 }
@@ -275,7 +275,7 @@ ${bodyHtml}
 }
 
 // ── EMAIL MENU ────────────────────────────────────────────
-async function sendEmailMenu(email, prenom, menuData) {
+async function sendEmailMenu(email, prenom, menuData, baseUrl) {
   prenom = capitalize(prenom);
   await fetch('https://api.brevo.com/v3/smtp/email', {
     method: 'POST',
@@ -287,18 +287,18 @@ async function sendEmailMenu(email, prenom, menuData) {
       sender: { name: 'Kyno', email: CONTACT_EMAIL },
       to: [{ email, name: prenom }],
       subject: `Le menu de la semaine de ${prenom}`,
-      htmlContent: buildEmailMenuHtml(prenom, menuData)
+      htmlContent: buildEmailMenuHtml(prenom, menuData, baseUrl)
     })
   });
 }
 
 // ── TEMPLATE EMAIL MENU ───────────────────────────────────
-function buildEmailMenuHtml(prenom, data = {}) {
+function buildEmailMenuHtml(prenom, data = {}, baseUrl) {
   const titre = data.recette && data.recette.titre ? data.recette.titre : null;
   const ration = data.recette && data.recette.ration ? data.recette.ration + ' g' : null;
   const batchTime = data.batch_time || null;
   const cout = data.cout_semaine || null;
-  const accessUrl = `${SITE_URL}/espace-client.html`;
+  const accessUrl = `${baseUrl || SITE_URL}/espace-client.html`;
 
   const recapRows = [
     titre ? `<tr><td style="padding:11px 16px;background:#DDF3F1;font-weight:700;font-size:15px;color:#451A36;font-family:Arial,Helvetica,sans-serif;">${titre}</td></tr>` : '',

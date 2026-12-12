@@ -45,6 +45,46 @@ const SITE_URL = process.env.SITE_URL
 const EMAIL_ASSETS_URL = process.env.EMAIL_ASSETS_URL || 'https://monkyno.fr';
 const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'colinemngl@gmail.com';
 
+function reqBaseUrl(req) {
+  const proto = ((req && req.headers && req.headers['x-forwarded-proto']) || 'https').split(',')[0].trim();
+  const host  = (req && req.headers && (req.headers['x-forwarded-host'] || req.headers.host)) || '';
+  return host ? `${proto}://${host}` : SITE_URL;
+}
+
+// ── NEUTRALISATION GENRE ───────────────────────────────────
+const GENRE_SUBS = [
+  [/\btu\s+(?:en\s+)?seras\s+prévenu(?:e|\(e\))?(?=[\s.,;:!?]|$)/g, 'on te préviendra'],
+  [/\btu\s+es\s+attenti(?:f|ve?)\b/g, 'tu prends soin de lui'],
+  [/\baussi\s+attenti(?:f|ve?)\b/g, "aussi aux petits soins"],
+  [/\bsi\s+attenti(?:f|ve?)\b/g, "si à l'écoute"],
+  [/\btrès\s+attenti(?:f|ve?)\b/g, "très à l'écoute"],
+  [/\btellement\s+attenti(?:f|ve?)\b/g, "tellement à l'écoute"],
+  [/\battentif\(ve?\)/g, "à l'écoute"],
+  [/\battentif\.ve\b/g, "à l'écoute"],
+  // "impliqué" : é est non-ASCII, \b ne marche pas après → lookahead
+  [/\baussi\s+impliqué(?:e?)(?=[\s.,;:!?]|$)/g, 'aussi dévoué'],
+  [/\bsi\s+impliqué(?:e?)(?=[\s.,;:!?]|$)/g, 'si dévoué'],
+  [/\btrès\s+impliqué(?:e?)(?=[\s.,;:!?]|$)/g, 'très dévoué'],
+  [/\btellement\s+impliqué(?:e?)(?=[\s.,;:!?]|$)/g, 'tellement dévoué'],
+  [/\bimpliqué\(e\)/g, 'dévoué'],
+  [/\bimpliqué\.e\b/g, 'dévoué'],
+  [/\bsûr(?:e)?\s+de\s+toi\b/g, 'en confiance'],
+  [/\bprévenu\(e\)/g, 'informé par email'],
+];
+
+function neutraliserGenre(text) {
+  if (!text) return text;
+  for (const [re, rep] of GENRE_SUBS) {
+    text = text.replace(re, rep);
+  }
+  return text;
+}
+
+function detecterGenreProbleme(text) {
+  if (!text) return false;
+  return GENRE_SUBS.some(([re]) => { re.lastIndex = 0; return re.test(text); });
+}
+
 const DATE_OUVERTURE = '2027-01-04';
 function capitalize(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
 function isPreLaunch() { return new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' }) < DATE_OUVERTURE; }
@@ -352,8 +392,9 @@ function buildRapportPrompt(data, saison, pm, besoin, racesReconnues) {
   // D.6 : pas d'allégations vagues (magnésium/vitamines B/DHA pour équilibre nerveux/cognitif)
   // D.7 : prédispositions de race uniquement depuis le référentiel et regles.js
   return `Tu es Kyno, expert en nutrition canine individualisée basé sur les références NRC 2006 et FEDIAF 2023. Ton ton est chaleureux, expert et direct. Tu tutoies le propriétaire et parles du chien par son prénom "${nom}". Tu ne donnes JAMAIS de quantités en grammes dans ce rapport — uniquement dans le menu séparé.
-N'utilise jamais le mot « naturopathie ». Pour les bénéfices : « soutenir », « favoriser », « accompagner » — jamais « soigner », « guérir », « prévenir la maladie ». Si un symptôme dure (selles anormales > 48 h, vomissements répétés, démangeaisons persistantes) : renvoie vers le vétérinaire.
-N'utilise JAMAIS l'écriture inclusive du type « attentif(ve) » ni aucun accord genré pour désigner le propriétaire. Emploie des tournures neutres : « Lady a de la chance de t'avoir à ses côtés », « Observe ses mouvements… », jamais « attentive » ni « attentif(ve) ».
+N'utilise jamais le mot « naturopathie ». Pour les bénéfices : « soutenir », « favoriser », « accompagner » — jamais « soigner », « guérir », « prévenir la maladie ». Si un symptôme dure (selles anormales > 48 h, vomissements répétés) : renvoie vers le vétérinaire. Pour les démangeaisons : ne pas alarmer ; si elles persistent après quelques semaines malgré les ajustements alimentaires, conseiller de consulter.
+N'utilise JAMAIS l'écriture inclusive du type « attentif(ve) » ni aucun accord genré pour désigner le propriétaire. Emploie des tournures neutres : « ${nom} a de la chance de t'avoir à ses côtés », « Observe ses mouvements… », « on te préviendra par email ». Jamais « attentif », « attentive », « impliqué », « impliquée », « prévenu », « prévenue », « sûr de toi », « sûre de toi ».
+Pour la race, utilise TOUJOURS la dénomination au masculin : « Berger des Pyrénées femelle » et non « Bergère des Pyrénées ».
 N'utilise AUCUN emoji dans le rapport ni dans l'encadré En bref.
 Dans la section 3 (énergie), ne jamais écrire « exacte » pour les calories — formulation : « son enveloppe énergétique, calculée selon les formules NRC/FEDIAF ».
 Section 8 (Alimentation et comportement) : pas d'allégations vagues du type « magnésium et vitamines B pour l'équilibre nerveux » ni « DHA pour le fonctionnement cognitif harmonieux » — rester sur des conseils concrets et observables.
@@ -393,6 +434,7 @@ Pour la carte calories dans l'encadré En bref, formule exacte : « ${besoin ? b
 
 ## DONNÉES DE RACE (référentiel Kyno — fourchette indicative, jamais un standard)
 ${factsLignes.length > 0 ? factsLignes.join('\n') : '(race non reconnue dans le référentiel — ne pas inventer de poids ni de gabarit)'}
+⚠️ Si le poids de ${nom} est nettement en dehors de cette fourchette : NE PAS conclure à un surpoids ni à une sous-alimentation sur cette seule base. Dire avec tact que ce poids est inhabituel pour la race (possible croisement ou variante de format) et conseiller de faire évaluer la silhouette par le vétérinaire. Ne jamais écrire « priorité absolue à la perte de poids » ni proposer d'objectif de perte sans que le propriétaire l'ait expressément demandé.
 
 ## AJUSTEMENTS NUTRITIONNELS POUR ${nom.toUpperCase()}
 ${consignesMenu || '(aucun ajustement spécifique)'}
@@ -500,7 +542,7 @@ function getEmailFromJwt(authHeader) {
 }
 
 // ── GÉNÉRATION + ENVOI ─────────────────────────────────────
-async function generateAndSend(data) {
+async function generateAndSend(data, baseUrl) {
   const t0 = Date.now();
   const saison = getSaison();
   const racesReconnues = await resoudreEtSignalerRace(data);
@@ -546,7 +588,7 @@ async function generateAndSend(data) {
 
   const toolBlock = rapportResult.content.find(b => b.type === 'tool_use');
   const toolInput = toolBlock ? toolBlock.input : {};
-  const rapportMarkdown = stripEmojis(toolInput.rapport_markdown || '');
+  const rapportMarkdown = neutraliserGenre(stripEmojis(toolInput.rapport_markdown || ''));
   const enBref = Array.isArray(toolInput.en_bref)
     ? toolInput.en_bref.map(pt => ({ titre: stripEmojis(pt.titre), texte: stripEmojis(pt.texte) }))
     : [];
@@ -559,7 +601,7 @@ async function generateAndSend(data) {
   const ordre = data.email ? await getNextOrdreForEmail(data.email) : 1;
 
   await Promise.all([
-    data.email ? sendEmailRapport(data.email, prenomChien, rapportMarkdown, data, enBref) : Promise.resolve(),
+    data.email ? sendEmailRapport(data.email, prenomChien, rapportMarkdown, data, enBref, baseUrl) : Promise.resolve(),
     data.email ? saveChienToSupabase(data.email, data, ordre, rapportHtml, racesReconnues) : Promise.resolve(),
     (!ajoutChien && data.email) ? saveFoyerToSupabase(data, statut) : Promise.resolve(),
   ]);
@@ -568,7 +610,7 @@ async function generateAndSend(data) {
 }
 
 // ── GÉNÉRATION rapport seul (quiz principal — user+chien déjà sauvegardés) ──
-async function generateRapportAndSend(data, ordre) {
+async function generateRapportAndSend(data, ordre, baseUrl) {
   const t0 = Date.now();
   const saison = getSaison();
   const racesReconnues = await resoudreEtSignalerRace(data);
@@ -614,7 +656,7 @@ async function generateRapportAndSend(data, ordre) {
 
   const toolBlock = rapportResult.content.find(b => b.type === 'tool_use');
   const toolInput = toolBlock ? toolBlock.input : {};
-  const rapportMarkdown = stripEmojis(toolInput.rapport_markdown || '');
+  const rapportMarkdown = neutraliserGenre(stripEmojis(toolInput.rapport_markdown || ''));
   const enBref = Array.isArray(toolInput.en_bref)
     ? toolInput.en_bref.map(pt => ({ titre: stripEmojis(pt.titre), texte: stripEmojis(pt.texte) }))
     : [];
@@ -622,7 +664,7 @@ async function generateRapportAndSend(data, ordre) {
 
   await Promise.all([
     data.email ? updateChienRapport(data.email, ordre, rapportHtml) : Promise.resolve(),
-    data.email ? sendEmailRapport(data.email, data.prenom, rapportMarkdown, data, enBref) : Promise.resolve(),
+    data.email ? sendEmailRapport(data.email, data.prenom, rapportMarkdown, data, enBref, baseUrl) : Promise.resolve(),
   ]);
 
   console.log('[generate] durée totale (quiz):', Date.now() - t0, 'ms — prenom:', data.prenom, '— race:', data.race);
@@ -665,11 +707,15 @@ async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Méthode non autorisée' });
 
   const data = req.body;
+  const baseUrl = reqBaseUrl(req);
 
   // Validation — retourne l'erreur immédiatement (pas de waitUntil)
   if (!data.prenom || !data.race) {
     return res.status(400).json({ error: 'Données incomplètes — prénom et race requis' });
   }
+
+  // Majuscule initiale partout — avant toute sauvegarde ou génération
+  data.prenom = capitalize(data.prenom);
 
   // Pour ajoutChien, l'email doit venir du JWT — jamais du corps de la requête.
   if (data.ajoutChien === true) {
@@ -679,7 +725,7 @@ async function handler(req, res) {
 
     // Flux ajout chien : synchrone — le front attend la fin avant de rediriger vers l'espace client
     try {
-      await generateAndSend(data);
+      await generateAndSend(data, baseUrl);
       return res.status(200).json({ success: true, prenom: data.prenom });
     } catch (error) {
       console.error('Erreur generate.js (ajoutChien):', error);
@@ -700,7 +746,7 @@ async function handler(req, res) {
   res.status(200).json({ success: true, prenom: data.prenom });
 
   waitUntil(
-    generateRapportAndSend(data, ordre).catch(async (error) => {
+    generateRapportAndSend(data, ordre, baseUrl).catch(async (error) => {
       console.error('[generate] échec waitUntil:', {
         profil: `${data.prenom}/${data.race}`,
         err: error.message,
@@ -712,15 +758,16 @@ async function handler(req, res) {
 };
 
 // ── EMAIL RAPPORT ──────────────────────────────────────────
-async function sendEmailRapport(email, prenom, rapport, data, enBref) {
+async function sendEmailRapport(email, prenom, rapport, data, enBref, baseUrl) {
   prenom = capitalize(prenom);
   const saison = getSaison();
   const pm = data.poids ? Math.pow(parseFloat(data.poids), 0.75).toFixed(2) : null;
+  const siteBase = baseUrl || SITE_URL;
 
   const htmlRapport = sanitizeRapportHtml(rapportMarkdownToHtml(rapport));
 
   // Créer un jeton de connexion en un clic (valable 7 jours, usage unique)
-  let accessUrl = `${SITE_URL}/acces.html?email=${encodeURIComponent(email)}`; // repli
+  let accessUrl = `${siteBase}/acces.html?email=${encodeURIComponent(email)}`; // repli
   try {
     const { raw, hash, expire_le } = genererJeton();
     const sbRes = await fetch(`${process.env.SUPABASE_URL}/rest/v1/connexion_jetons`, {
@@ -734,7 +781,7 @@ async function sendEmailRapport(email, prenom, rapport, data, enBref) {
       body: JSON.stringify({ email, hash, expire_le }),
     });
     if (sbRes.ok) {
-      accessUrl = `${SITE_URL}/connexion.html?t=${raw}`;
+      accessUrl = `${siteBase}/connexion.html?t=${raw}`;
     } else {
       console.error('[generate] stockage jeton connexion:', sbRes.status);
     }

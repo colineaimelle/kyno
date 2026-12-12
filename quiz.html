@@ -180,6 +180,13 @@ textarea{resize:vertical;min-height:100px;}
 .multi-count{font-size:14px;font-weight:700;color:var(--canard);margin-top:8px;}
 .bd-texts.cols-2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
 
+/* SUGGESTIONS RACE (dropdown personnalisé) */
+.race-field-wrap{position:relative;}
+.race-suggestions{position:absolute;left:0;right:0;top:calc(100% + 4px);background:#fff;border:3px solid var(--aubergine);border-radius:16px;overflow:hidden;z-index:200;box-shadow:4px 4px 0 var(--aubergine);}
+.race-opt{padding:12px 18px;font-size:16px;font-family:var(--font-texte);color:var(--aubergine);cursor:pointer;border-bottom:1px solid var(--trait);}
+.race-opt:last-child{border-bottom:none;}
+.race-opt:hover,.race-opt.selected{background:var(--turquoise-pale);}
+
 /* POIDS INTERACTIF */
 .poids-wrap{display:flex;flex-direction:column;gap:18px;}
 .poids-input-row{display:flex;align-items:center;gap:12px;}
@@ -371,15 +378,23 @@ textarea{resize:vertical;min-height:100px;}
           <p class="step-hint">Si croisé, indique le croisement principal. Chaque race a des prédispositions nutritionnelles spécifiques.</p>
         </div>
         <div class="field-card">
-          <input type="text" id="q2" placeholder="Ex : Épagneul Breton, Labrador…" autocomplete="off" oninput="suggestionsRace(this.value)" list="raceList">
-          <datalist id="raceList"></datalist>
+          <div class="race-field-wrap">
+            <input type="text" id="q2" placeholder="Ex : Épagneul Breton, Labrador…" autocomplete="off" oninput="suggestionsRace(this.value,'raceSuggest1')" aria-autocomplete="list" aria-controls="raceSuggest1">
+            <div class="race-suggestions" id="raceSuggest1" role="listbox" style="display:none;"></div>
+          </div>
           <label id="q2CroiseLbl" style="display:flex;align-items:center;gap:8px;margin-top:12px;font-size:14px;color:var(--aubergine-doux);cursor:pointer;">
             <input type="checkbox" id="q2CroiseBox" onchange="toggleCroise(this.checked)" style="width:18px;height:18px;accent-color:var(--canard);">
             Il est croisé / elle est croisée
           </label>
           <div id="q2bWrap" style="display:none;margin-top:10px;">
-            <input type="text" id="q2b" placeholder="2e race (ex : Labrador)" autocomplete="off" oninput="suggestionsRace(this.value,'raceList2')" list="raceList2" style="width:100%;font-family:inherit;font-size:16px;padding:14px;border-radius:12px;border:2px solid var(--trait);">
-            <datalist id="raceList2"></datalist>
+            <div class="race-field-wrap">
+              <input type="text" id="q2b" placeholder="2e race (ex : Labrador)"
+                autocomplete="new-password" autocorrect="off" autocapitalize="off" spellcheck="false"
+                data-lpignore="true" data-form-type="other"
+                oninput="suggestionsRace(this.value,'raceSuggest2')" aria-autocomplete="list" aria-controls="raceSuggest2"
+                style="width:100%;font-family:inherit;font-size:16px;padding:14px;border-radius:12px;border:2px solid var(--trait);">
+              <div class="race-suggestions" id="raceSuggest2" role="listbox" style="display:none;"></div>
+            </div>
           </div>
         </div>
         <div class="step-nav">
@@ -1471,21 +1486,80 @@ function updatePoidsVisual() {
   dog.style.transform = `scale(${scale})`;
 }
 
-// ── SUGGESTIONS RACE ─────────────────────────────────────────
-function suggestionsRace(val, listId) {
-  const id = listId || 'raceList';
-  const dl = document.getElementById(id);
-  if (!dl) return;
-  dl.innerHTML = '';
-  if (!val || val.length < 2) return;
-  const q = (val || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[-'']/g, ' ').replace(/\s+/g, ' ').trim();
-  const matches = (window.RACES_NOMS || []).filter(function(nom) {
-    return nom.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[-'']/g, ' ').replace(/\s+/g, ' ').includes(q);
+// ── SUGGESTIONS RACE (dropdown personnalisé) ─────────────────
+function _normalizeQ(s) {
+  return (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[-'']/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function suggestionsRace(val, containerId) {
+  var id = containerId || 'raceSuggest1';
+  var container = document.getElementById(id);
+  if (!container) return;
+  container.innerHTML = '';
+  if (!val || val.length < 2) { container.style.display = 'none'; return; }
+  var q = _normalizeQ(val);
+  var matches = (window.RACES_NOMS || []).filter(function(nom) {
+    return _normalizeQ(nom).includes(q);
   }).slice(0, 8);
+  if (!matches.length) { container.style.display = 'none'; return; }
   matches.forEach(function(nom) {
-    const opt = document.createElement('option');
-    opt.value = nom;
-    dl.appendChild(opt);
+    var opt = document.createElement('div');
+    opt.className = 'race-opt';
+    opt.setAttribute('role', 'option');
+    opt.textContent = nom;
+    opt.addEventListener('mousedown', function(e) { e.preventDefault(); });
+    opt.addEventListener('click', function() { selectRace(nom, id); });
+    container.appendChild(opt);
+  });
+  container.style.display = 'block';
+}
+
+function selectRace(nom, containerId) {
+  var inputId = containerId === 'raceSuggest2' ? 'q2b' : 'q2';
+  var input = document.getElementById(inputId);
+  if (input) {
+    input.value = nom;
+    if (inputId === 'q2') answers.q2 = nom;
+    else answers.q2b = nom;
+  }
+  var container = document.getElementById(containerId);
+  if (container) { container.style.display = 'none'; container.innerHTML = ''; }
+}
+
+function attachRaceKeyNav(inputId, containerId) {
+  var input = document.getElementById(inputId);
+  if (!input) return;
+  input.addEventListener('keydown', function(e) {
+    var container = document.getElementById(containerId);
+    if (!container || container.style.display === 'none') return;
+    var opts = container.querySelectorAll('.race-opt');
+    if (!opts.length) return;
+    var cur = container.querySelector('.race-opt.selected');
+    var idx = cur ? Array.from(opts).indexOf(cur) : -1;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (cur) cur.classList.remove('selected');
+      idx = Math.min(idx + 1, opts.length - 1);
+      opts[idx].classList.add('selected');
+      opts[idx].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (cur) cur.classList.remove('selected');
+      idx = Math.max(idx - 1, 0);
+      opts[idx].classList.add('selected');
+      opts[idx].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter') {
+      if (cur) { e.preventDefault(); e.stopPropagation(); selectRace(cur.textContent, containerId); }
+    } else if (e.key === 'Escape') {
+      container.style.display = 'none';
+      container.innerHTML = '';
+    }
+  });
+  input.addEventListener('blur', function() {
+    setTimeout(function() {
+      var container = document.getElementById(containerId);
+      if (container) { container.style.display = 'none'; container.innerHTML = ''; }
+    }, 160);
   });
 }
 
@@ -2043,6 +2117,10 @@ document.addEventListener('keydown', function(e) {
     }
   }
 });
+
+// ── INIT SUGGESTIONS RACE ──────────────────────────────────
+attachRaceKeyNav('q2', 'raceSuggest1');
+attachRaceKeyNav('q2b', 'raceSuggest2');
 
 </script>
 
