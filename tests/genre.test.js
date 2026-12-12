@@ -1,6 +1,6 @@
 'use strict';
 
-// Tests de neutraliserGenre() — vérifie que les tournures genrées sont remplacées.
+// Tests de neutraliserGenre(text, prenom) — vérifie les tournures entières sans accord genré.
 
 let passed = 0, failed = 0;
 function assert(cond, msg) {
@@ -8,113 +8,155 @@ function assert(cond, msg) {
   else       { console.error(`  ✗  ${msg}`); failed++; }
 }
 
-const GENRE_SUBS = [
-  [/\btu\s+(?:en\s+)?seras\s+prévenu(?:e|\(e\))?(?=[\s.,;:!?]|$)/g, 'on te préviendra'],
-  [/\btu\s+es\s+attenti(?:f|ve?)\b/g, 'tu prends soin de lui'],
-  [/\baussi\s+attenti(?:f|ve?)\b/g, 'aussi aux petits soins'],
-  [/\bsi\s+attenti(?:f|ve?)\b/g, "si à l'écoute"],
-  [/\btrès\s+attenti(?:f|ve?)\b/g, "très à l'écoute"],
-  [/\btellement\s+attenti(?:f|ve?)\b/g, "tellement à l'écoute"],
-  [/\battentif\(ve?\)/g, "à l'écoute"],
-  [/\battentif\.ve\b/g, "à l'écoute"],
-  [/\baussi\s+impliqué(?:e?)(?=[\s.,;:!?]|$)/g, 'aussi dévoué'],
-  [/\bsi\s+impliqué(?:e?)(?=[\s.,;:!?]|$)/g, 'si dévoué'],
-  [/\btrès\s+impliqué(?:e?)(?=[\s.,;:!?]|$)/g, 'très dévoué'],
-  [/\btellement\s+impliqué(?:e?)(?=[\s.,;:!?]|$)/g, 'tellement dévoué'],
-  [/\bimpliqué\(e\)/g, 'dévoué'],
-  [/\bimpliqué\.e\b/g, 'dévoué'],
-  [/\bsûr(?:e)?\s+de\s+toi\b/g, 'en confiance'],
-  [/\bprévenu\(e\)/g, 'informé par email'],
-];
-
-function neutraliserGenre(text) {
+function neutraliserGenre(text, prenom) {
   if (!text) return text;
-  for (const [re, rep] of GENRE_SUBS) {
-    text = text.replace(re, rep);
-  }
-  return text;
+  const nom = prenom ? String(prenom) : 'ton chien';
+  return text
+    .replace(/\btu\s+(?:en\s+)?seras\s+prévenu(?:e|\(e\))?(?=[\s.,;:!?]|$)/gi, 'on te préviendra par email')
+    .replace(/\btu\s+es\s+(?:(?:si|aussi|très|tellement|vraiment)\s+)?attenti(?:f|ve?)\b/gi, `${nom} a de la chance de t'avoir`)
+    .replace(/\b(?:si|aussi|très|tellement|vraiment)\s+attenti(?:f|ve?)\b/g, `aux petits soins pour ${nom}`)
+    .replace(/\battentif\(ve\)/g, `aux petits soins pour ${nom}`)
+    .replace(/\battentif\.ve\b/g, `aux petits soins pour ${nom}`)
+    .replace(/\btu\s+es\s+(?:(?:si|aussi|très|tellement|vraiment)\s+)?impliqué(?:e?)(?=[\s.,;:!?]|$)/gi, `tu t'y consacres pour ${nom}`)
+    .replace(/\b(?:si|aussi|très|tellement|vraiment)\s+impliqué(?:e?)(?=[\s.,;:!?]|$)/g, `aux petits soins pour ${nom}`)
+    .replace(/\bimpliqué\(e\)/g, `aux petits soins pour ${nom}`)
+    .replace(/\bimpliqué\.e\b/g, `aux petits soins pour ${nom}`)
+    .replace(/\bsûr(?:e)?\s+de\s+toi\b/g, 'en confiance')
+    .replace(/\bprévenu\(e\)/g, 'au courant par email');
 }
 
 console.log('\n=== neutraliserGenre ===\n');
 
-// "tu seras prévenu" → "on te préviendra"
+// "tu seras prévenu" → "on te préviendra par email"
 {
-  const r = neutraliserGenre("tu seras prévenu dès l'ouverture.");
-  assert(r === "on te préviendra dès l'ouverture.", '"tu seras prévenu" → "on te préviendra"');
+  const r = neutraliserGenre("tu seras prévenu dès l'ouverture.", 'Viva');
+  assert(r === "on te préviendra par email dès l'ouverture.", '"tu seras prévenu" → "on te préviendra par email"');
 }
 {
-  const r = neutraliserGenre("tu seras prévenue dès l'ouverture.");
-  assert(r === "on te préviendra dès l'ouverture.", '"tu seras prévenue" → "on te préviendra"');
-}
-// ne pas doubler "par email" si déjà présent
-{
-  const r = neutraliserGenre('tu seras prévenu par email.');
-  assert(r === 'on te préviendra par email.', '"tu seras prévenu par email" : pas de doublon');
-}
-
-// "aussi attentif/attentive"
-{
-  const r = neutraliserGenre('Tu es aussi attentif à ses besoins.');
-  assert(r === 'Tu es aussi aux petits soins à ses besoins.', '"aussi attentif" → "aussi aux petits soins"');
-  assert(!r.match(/\battentif\b/), '"attentif" supprimé');
+  const r = neutraliserGenre("tu seras prévenue dès l'ouverture.", 'Viva');
+  assert(r === "on te préviendra par email dès l'ouverture.", '"tu seras prévenue" → "on te préviendra par email"');
 }
 {
-  const r = neutraliserGenre('si attentive à lui.');
-  assert(r === "si à l'écoute à lui.", '"si attentive" → "si à l\'écoute"');
-}
-{
-  const r = neutraliserGenre('très attentif à ses signaux.');
-  assert(r === "très à l'écoute à ses signaux.", '"très attentif" → "très à l\'écoute"');
+  const r = neutraliserGenre('tu en seras prévenu(e).', 'Viva');
+  assert(r === 'on te préviendra par email.', '"tu en seras prévenu(e)" absorbé entièrement');
 }
 
-// "attentif(ve)" écriture inclusive
+// "tu es attentif|attentive" → "[nom] a de la chance de t'avoir"
 {
-  const r = neutraliserGenre('un maître attentif(ve) à ses signaux.');
-  assert(r.includes("à l'écoute"), '"attentif(ve)" → "à l\'écoute"');
+  const r = neutraliserGenre("Tu es attentif à ses signaux.", 'Viva');
+  assert(!r.match(/\battentif\b/), '"attentif" éliminé');
+  assert(r.includes("Viva a de la chance de t'avoir"), '"tu es attentif" → "[nom] a de la chance de t\'avoir"');
+}
+{
+  const r = neutraliserGenre("Tu es si attentive à ses besoins.", 'Neuf');
+  assert(!r.match(/\battentiv/), '"attentive" éliminée');
+  assert(r.includes("Neuf a de la chance de t'avoir"), '"tu es si attentive" → "[nom] a de la chance de t\'avoir"');
 }
 
-// "impliqué(e)"
+// "(adv) attentif|attentive" sans "tu es" → "aux petits soins pour [nom]"
 {
-  const r = neutraliserGenre('Tu es impliqué(e) dans son quotidien.');
-  assert(r === 'Tu es dévoué dans son quotidien.', '"impliqué(e)" → "dévoué"');
+  const r = neutraliserGenre("un propriétaire aussi attentif à lui.", 'Viva');
+  assert(!r.match(/\battentif\b/), '"attentif" éliminé (sans tu es)');
+  assert(r.includes('aux petits soins pour Viva'), '"aussi attentif" → "aux petits soins pour [nom]"');
 }
 {
-  const r = neutraliserGenre('Tu es aussi impliqué que possible.');
-  assert(r === 'Tu es aussi dévoué que possible.', '"aussi impliqué" → "aussi dévoué"');
+  const r = neutraliserGenre("si attentive à ses moindres signaux.", 'Viva');
+  assert(!r.match(/\battentiv/), '"attentive" éliminée (sans tu es)');
+  assert(r.includes('aux petits soins pour Viva'), '"si attentive" → "aux petits soins pour [nom]"');
 }
 {
-  const r = neutraliserGenre('si impliquée dans sa santé.');
-  assert(r === 'si dévoué dans sa santé.', '"si impliquée" → "si dévoué"');
-}
-
-// "sûr(e) de toi"
-{
-  const r = neutraliserGenre('Tu peux être sûr de toi sur ce choix.');
-  assert(r === 'Tu peux être en confiance sur ce choix.', '"sûr de toi" → "en confiance"');
-}
-{
-  const r = neutraliserGenre('sûre de toi dans ta démarche.');
-  assert(r === 'en confiance dans ta démarche.', '"sûre de toi" → "en confiance"');
+  const r = neutraliserGenre("très attentif à ses besoins.", 'Neuf');
+  assert(r.includes('aux petits soins pour Neuf'), '"très attentif" → "aux petits soins pour [nom]"');
 }
 
-// "tu en seras prévenu(e)" → première règle l'absorbe entièrement
+// écriture inclusive
 {
-  const r = neutraliserGenre('tu en seras prévenu(e).');
-  assert(r === 'on te préviendra.', '"tu en seras prévenu(e)" → "on te préviendra"');
+  const r = neutraliserGenre("un maître attentif(ve) à ses signaux.", 'Viva');
+  assert(!r.includes('attentif'), '"attentif(ve)" éliminé');
+  assert(r.includes('aux petits soins pour Viva'), '"attentif(ve)" → "aux petits soins pour [nom]"');
 }
-// "prévenu(e)" isolé (sans "tu seras" devant)
 {
-  const r = neutraliserGenre('les places, tu seras informé, prévenu(e) dès que possible.');
-  assert(r.includes('informé par email'), '"prévenu(e)" isolé → "informé par email"');
+  const r = neutraliserGenre("un propriétaire attentif.ve.", 'Viva');
+  assert(!r.includes('attentif'), '"attentif.ve" éliminé');
 }
 
-// Texte neutre inchangé
+// "tu es impliqué(e)" → "tu t'y consacres pour [nom]"
+{
+  const r = neutraliserGenre("tu es très impliqué dans sa santé.", 'Viva');
+  assert(!r.match(/\bimpliqué\b/), '"impliqué" éliminé');
+  assert(r.includes("tu t'y consacres pour Viva"), '"tu es très impliqué" → "tu t\'y consacres pour [nom]"');
+}
+{
+  const r = neutraliserGenre("tu es impliquée dans son quotidien.", 'Neuf');
+  assert(!r.match(/\bimpliqué/), '"impliquée" éliminée');
+  assert(r.includes("tu t'y consacres pour Neuf"), '"tu es impliquée" → "tu t\'y consacres pour [nom]"');
+}
+
+// "(adv) impliqué(e)" sans "tu es" → "aux petits soins pour [nom]"
+{
+  const r = neutraliserGenre("un maître aussi impliqué que toi.", 'Viva');
+  assert(!r.match(/\bimpliqué\b/), '"impliqué" éliminé (aussi, sans tu es)');
+  assert(r.includes('aux petits soins pour Viva'), '"aussi impliqué" → "aux petits soins pour [nom]"');
+}
+{
+  const r = neutraliserGenre("si impliquée dans sa santé.", 'Neuf');
+  assert(r.includes('aux petits soins pour Neuf'), '"si impliquée" → "aux petits soins pour [nom]"');
+}
+
+// écriture inclusive impliqué
+{
+  const r = neutraliserGenre("un propriétaire impliqué(e) au quotidien.", 'Viva');
+  assert(!r.includes('impliqué'), '"impliqué(e)" éliminé');
+  assert(r.includes('aux petits soins pour Viva'), '"impliqué(e)" → "aux petits soins pour [nom]"');
+}
+
+// "sûr(e) de toi" → "en confiance"
+{
+  const r = neutraliserGenre("Tu peux être sûr de toi sur ce choix.", 'Viva');
+  assert(r === "Tu peux être en confiance sur ce choix.", '"sûr de toi" → "en confiance"');
+}
+{
+  const r = neutraliserGenre("sûre de toi dans ta démarche.", 'Neuf');
+  assert(r === "en confiance dans ta démarche.", '"sûre de toi" → "en confiance"');
+}
+
+// "prévenu(e)" isolé → "au courant par email"
+{
+  const r = neutraliserGenre("tu seras tenu prévenu(e) rapidement.", 'Viva');
+  assert(!r.includes('prévenu(e)'), '"prévenu(e)" isolé éliminé');
+  assert(r.includes('au courant par email'), '"prévenu(e)" → "au courant par email"');
+}
+
+// Aucun terme résiduel masculin dans une phrase composée
+{
+  const r = neutraliserGenre("Tu es aussi attentif et très impliqué.", 'Viva');
+  assert(!r.match(/\battentif\b/), 'pas de "attentif" résiduel');
+  assert(!r.match(/\bimpliqué\b/), 'pas de "impliqué" résiduel');
+}
+
+// Pas de "dévoué" (ancien remplacement masculin) dans les sorties
+{
+  const r = neutraliserGenre("Tu es si impliqué dans sa vie.", 'Viva');
+  assert(!r.includes('dévoué'), 'pas de "dévoué" (ancien remplacement masculin)');
+}
+
+// Fallback sans prénom → "ton chien"
+{
+  const r = neutraliserGenre("tu es très attentif.", null);
+  assert(r.includes("ton chien a de la chance de t'avoir"), 'fallback "ton chien" sans prénom');
+}
+
+// Texte déjà neutre inchangé
 {
   const txt = "Viva a de la chance de t'avoir à ses côtés.";
-  assert(neutraliserGenre(txt) === txt, 'texte déjà neutre inchangé');
+  assert(neutraliserGenre(txt, 'Viva') === txt, 'texte neutre inchangé');
+}
+{
+  const txt = "on te préviendra par email dès l'ouverture.";
+  assert(neutraliserGenre(txt, 'Viva') === txt, 'tournure neutre déjà présente inchangée');
 }
 
-// Null/vide — pas de crash
+// Null / vide — pas de crash
 assert(neutraliserGenre(null) === null, 'null → null');
 assert(neutraliserGenre('') === '', 'vide → vide');
 

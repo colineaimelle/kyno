@@ -51,38 +51,42 @@ function reqBaseUrl(req) {
   return host ? `${proto}://${host}` : SITE_URL;
 }
 
-// ── NEUTRALISATION GENRE ───────────────────────────────────
-const GENRE_SUBS = [
-  [/\btu\s+(?:en\s+)?seras\s+prévenu(?:e|\(e\))?(?=[\s.,;:!?]|$)/g, 'on te préviendra'],
-  [/\btu\s+es\s+attenti(?:f|ve?)\b/g, 'tu prends soin de lui'],
-  [/\baussi\s+attenti(?:f|ve?)\b/g, "aussi aux petits soins"],
-  [/\bsi\s+attenti(?:f|ve?)\b/g, "si à l'écoute"],
-  [/\btrès\s+attenti(?:f|ve?)\b/g, "très à l'écoute"],
-  [/\btellement\s+attenti(?:f|ve?)\b/g, "tellement à l'écoute"],
-  [/\battentif\(ve?\)/g, "à l'écoute"],
-  [/\battentif\.ve\b/g, "à l'écoute"],
-  // "impliqué" : é est non-ASCII, \b ne marche pas après → lookahead
-  [/\baussi\s+impliqué(?:e?)(?=[\s.,;:!?]|$)/g, 'aussi dévoué'],
-  [/\bsi\s+impliqué(?:e?)(?=[\s.,;:!?]|$)/g, 'si dévoué'],
-  [/\btrès\s+impliqué(?:e?)(?=[\s.,;:!?]|$)/g, 'très dévoué'],
-  [/\btellement\s+impliqué(?:e?)(?=[\s.,;:!?]|$)/g, 'tellement dévoué'],
-  [/\bimpliqué\(e\)/g, 'dévoué'],
-  [/\bimpliqué\.e\b/g, 'dévoué'],
-  [/\bsûr(?:e)?\s+de\s+toi\b/g, 'en confiance'],
-  [/\bprévenu\(e\)/g, 'informé par email'],
-];
-
-function neutraliserGenre(text) {
+// ── NEUTRALISATION GENRE (tournures entières, pas d'accord genré) ──────────
+function neutraliserGenre(text, prenom) {
   if (!text) return text;
-  for (const [re, rep] of GENRE_SUBS) {
-    text = text.replace(re, rep);
-  }
-  return text;
+  const nom = prenom ? String(prenom) : 'ton chien';
+  return text
+    // "tu seras prévenu(e)" → impersonnel (flag i : majuscule en début de phrase)
+    .replace(/\btu\s+(?:en\s+)?seras\s+prévenu(?:e|\(e\))?(?=[\s.,;:!?]|$)/gi, 'on te préviendra par email')
+    // "tu es (adv)? attentif|attentive" → "[nom] a de la chance de t'avoir"
+    .replace(/\btu\s+es\s+(?:(?:si|aussi|très|tellement|vraiment)\s+)?attenti(?:f|ve?)\b/gi, `${nom} a de la chance de t'avoir`)
+    // "(adv) attentif|attentive" sans "tu es"
+    .replace(/\b(?:si|aussi|très|tellement|vraiment)\s+attenti(?:f|ve?)\b/g, `aux petits soins pour ${nom}`)
+    // écriture inclusive "attentif(ve)" / "attentif.ve"
+    .replace(/\battentif\(ve\)/g, `aux petits soins pour ${nom}`)
+    .replace(/\battentif\.ve\b/g, `aux petits soins pour ${nom}`)
+    // "tu es (adv)? impliqué(e)" → tournure verbale neutre
+    .replace(/\btu\s+es\s+(?:(?:si|aussi|très|tellement|vraiment)\s+)?impliqué(?:e?)(?=[\s.,;:!?]|$)/gi, `tu t'y consacres pour ${nom}`)
+    // "(adv) impliqué(e)" sans "tu es"
+    .replace(/\b(?:si|aussi|très|tellement|vraiment)\s+impliqué(?:e?)(?=[\s.,;:!?]|$)/g, `aux petits soins pour ${nom}`)
+    // écriture inclusive "impliqué(e)" / "impliqué.e"
+    .replace(/\bimpliqué\(e\)/g, `aux petits soins pour ${nom}`)
+    .replace(/\bimpliqué\.e\b/g, `aux petits soins pour ${nom}`)
+    // "sûr(e) de toi" → "en confiance"
+    .replace(/\bsûr(?:e)?\s+de\s+toi\b/g, 'en confiance')
+    // "prévenu(e)" isolé → "au courant par email"
+    .replace(/\bprévenu\(e\)/g, 'au courant par email');
 }
 
-function detecterGenreProbleme(text) {
-  if (!text) return false;
-  return GENRE_SUBS.some(([re]) => { re.lastIndex = 0; return re.test(text); });
+// ── DÉTECTION SECTIONS VIDES ──────────────────────────────
+function detecterSectionsVides(markdown) {
+  if (!markdown) return true;
+  const sections = markdown.split(/^## /m);
+  for (let i = 1; i < sections.length; i++) {
+    const hasContent = sections[i].split('\n').slice(1).some(l => l.trim().length > 0);
+    if (!hasContent) return true;
+  }
+  return false;
 }
 
 const DATE_OUVERTURE = '2027-01-04';
@@ -397,7 +401,7 @@ N'utilise JAMAIS l'écriture inclusive du type « attentif(ve) » ni aucun accor
 Pour la race, utilise TOUJOURS la dénomination au masculin : « Berger des Pyrénées femelle » et non « Bergère des Pyrénées ».
 N'utilise AUCUN emoji dans le rapport ni dans l'encadré En bref.
 Dans la section 3 (énergie), ne jamais écrire « exacte » pour les calories — formulation : « son enveloppe énergétique, calculée selon les formules NRC/FEDIAF ».
-Section 8 (Alimentation et comportement) : pas d'allégations vagues du type « magnésium et vitamines B pour l'équilibre nerveux » ni « DHA pour le fonctionnement cognitif harmonieux » — rester sur des conseils concrets et observables.
+Section 8 (Alimentation et comportement) : pas d'allégations vagues du type « magnésium et vitamines B pour l'équilibre nerveux » ni « DHA pour le fonctionnement cognitif harmonieux » — rester sur des conseils concrets et observables. Ne jamais affirmer qu'une réduction des glucides ou des sucres réduit l'agitation ou améliore le comportement chez le chien : ce lien n'est pas établi scientifiquement.
 Section 6 (Prédispositions de race) : utiliser UNIQUEMENT les faits fournis ci-dessous dans DONNÉES DE RACE. Ne pas inventer de poids standard, de gabarit ni de traits de caractère non fournis.
 
 ## PROFIL DE ${nom.toUpperCase()}
@@ -444,13 +448,17 @@ ${conseils.length > 0 ? conseils.map(c => `  - ${c}`).join('\n') : '(aucun conse
 
 ## COMPLÉMENTS — RÈGLE DES DOSES
 Pour chaque complément recommandé : indique QUOI et POURQUOI (justifié par le profil de ${nom}). Ne donne PAS de dose chiffrée — sauf pour le CMV (complément minéral et vitaminé) et l'huile végétale dont Kyno calcule les doses séparément. Pour tous les autres compléments, ajoute : "dosage selon la notice ou l'avis de ton vétérinaire".
-Rappel : oméga-3 + vitamine E ensemble, CMV obligatoire en ration ménagère.
+Pour les oméga-3 : recommande UNIQUEMENT l'huile de poisson (saumon, sardine) — elle apporte EPA et DHA directement utilisables par le chien. Ne jamais recommander d'huile végétale (colza, lin, chanvre) comme source d'oméga-3 : l'ALA est mal converti chez le chien. La dose est calculée par Kyno dans son menu personnalisé — ne pas indiquer de dose ici.
+Rappel : oméga-3 (huile de poisson) + vitamine E ensemble, CMV obligatoire en ration ménagère.
 
 ## ALIMENTS INTERDITS
 Raisin, oignon/ail/poireau, chocolat, xylitol, os cuits (risque d'éclats et de perforation digestive), avocat, macadamia.
 ⚠️ Ne jamais conseiller ni mentionner les os crus — ils sont hors scope de ce rapport.${intolerances.length > 0 ? `\nIntolérances à éviter absolument : ${intolerances.join(', ')}.` : ''}${traitements !== 'aucun' ? `\nTraitements en cours (${traitements}) : vérifie les interactions possibles avec l'alimentation.` : ''}${maladies.length > 0 ? `\nMaladies diagnostiquées (${maladies.join(', ')}) : adapter le plan en conséquence et consulter le vétérinaire.` : ''}
 
 ## FORMAT DU RAPPORT (900-1200 mots, titres ## en français)
+
+⚠️ Chaque section ## doit contenir au moins un paragraphe de texte. Ne jamais laisser un titre ## sans contenu.
+N'utilise JAMAIS la syntaxe blockquote `> ` : écris directement le texte sans ce préfixe.
 
 12 sections obligatoires — prénom ${nom} dans les titres :
 
@@ -516,6 +524,10 @@ function rapportMarkdownToHtml(md) {
       const items = block.split('\n').filter(l => /^\d+\. /.test(l.trim())).map(l => l.replace(/^\d+\. /, '').trim());
       return '<ol style="margin:0 0 14px;padding-left:22px;">' + items.map(i => `<li style="margin-bottom:4px;line-height:1.6;">${applyInline(i)}</li>`).join('') + '</ol>';
     }
+    if (/^>/.test(block)) {
+      const content = block.replace(/^>\s?/gm, '').trim();
+      return `<p style="margin:0 0 14px;padding-left:12px;border-left:3px solid #E8DCC6;color:#6E4A63;font-style:italic;line-height:1.6;font-family:Arial,Helvetica,sans-serif;">${applyInline(content.replace(/\n/g, '<br>'))}</p>`;
+    }
     return `<p style="margin:0 0 14px;line-height:1.6;font-family:Arial,Helvetica,sans-serif;">${applyInline(block.replace(/\n/g, '<br>'))}</p>`;
   }).join('');
 }
@@ -541,6 +553,31 @@ function getEmailFromJwt(authHeader) {
   }
 }
 
+// ── APPEL IA RAPPORT (avec log de durée) ──────────────────
+async function appellerRapportIA(systemPrompt) {
+  const t1 = Date.now();
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': process.env.ANTHROPIC_API_KEY,
+      'anthropic-version': '2023-06-01'
+    },
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-6',
+      max_tokens: 8192,
+      tools: [TOOL_RAPPORT],
+      tool_choice: { type: 'tool', name: 'rapport_nutritionnel' },
+      system: systemPrompt,
+      messages: [{ role: 'user', content: `Génère le rapport nutritionnel complet et l'encadré "En bref".` }]
+    })
+  });
+  if (!r.ok) { const e = await r.json(); throw new Error(e.error?.message || 'Erreur API Anthropic'); }
+  const result = await r.json();
+  console.log('[generate] IA durée:', Date.now() - t1, 'ms — stop_reason:', result.stop_reason, '— usage:', JSON.stringify(result.usage));
+  return result.content.find(b => b.type === 'tool_use')?.input || {};
+}
+
 // ── GÉNÉRATION + ENVOI ─────────────────────────────────────
 async function generateAndSend(data, baseUrl) {
   const t0 = Date.now();
@@ -560,35 +597,15 @@ async function generateAndSend(data, baseUrl) {
     poids_ideal: null,
   }, { hiverBoost });
 
-  const t1 = Date.now();
-  const rapportResponse = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': process.env.ANTHROPIC_API_KEY,
-      'anthropic-version': '2023-06-01'
-    },
-    body: JSON.stringify({
-      model: 'claude-sonnet-4-6',
-      max_tokens: 8192,
-      tools: [TOOL_RAPPORT],
-      tool_choice: { type: 'tool', name: 'rapport_nutritionnel' },
-      system: buildRapportPrompt(data, saison, pm, besoin, racesReconnues),
-      messages: [{ role: 'user', content: `Génère le rapport nutritionnel complet et l'encadré "En bref".` }]
-    })
-  });
-
-  if (!rapportResponse.ok) {
-    const err = await rapportResponse.json();
-    throw new Error(err.error?.message || 'Erreur API Anthropic');
+  const systemPrompt = buildRapportPrompt(data, saison, pm, besoin, racesReconnues);
+  let toolInput = await appellerRapportIA(systemPrompt);
+  let rapportMarkdown = neutraliserGenre(stripEmojis(toolInput.rapport_markdown || ''), data.prenom);
+  if (detecterSectionsVides(rapportMarkdown)) {
+    console.warn('[generate] sections vides détectées (ajoutChien) — régénération');
+    const toolInput2 = await appellerRapportIA(systemPrompt);
+    const md2 = neutraliserGenre(stripEmojis(toolInput2.rapport_markdown || ''), data.prenom);
+    if (!detecterSectionsVides(md2)) { toolInput = toolInput2; rapportMarkdown = md2; }
   }
-
-  const rapportResult = await rapportResponse.json();
-  console.log('[generate] IA durée:', Date.now() - t1, 'ms — stop_reason:', rapportResult.stop_reason, '— usage:', JSON.stringify(rapportResult.usage));
-
-  const toolBlock = rapportResult.content.find(b => b.type === 'tool_use');
-  const toolInput = toolBlock ? toolBlock.input : {};
-  const rapportMarkdown = neutraliserGenre(stripEmojis(toolInput.rapport_markdown || ''));
   const enBref = Array.isArray(toolInput.en_bref)
     ? toolInput.en_bref.map(pt => ({ titre: stripEmojis(pt.titre), texte: stripEmojis(pt.texte) }))
     : [];
@@ -628,35 +645,15 @@ async function generateRapportAndSend(data, ordre, baseUrl) {
     poids_ideal: null,
   }, { hiverBoost });
 
-  const t1 = Date.now();
-  const rapportResponse = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': process.env.ANTHROPIC_API_KEY,
-      'anthropic-version': '2023-06-01'
-    },
-    body: JSON.stringify({
-      model: 'claude-sonnet-4-6',
-      max_tokens: 8192,
-      tools: [TOOL_RAPPORT],
-      tool_choice: { type: 'tool', name: 'rapport_nutritionnel' },
-      system: buildRapportPrompt(data, saison, pm, besoin, racesReconnues),
-      messages: [{ role: 'user', content: `Génère le rapport nutritionnel complet et l'encadré "En bref".` }]
-    })
-  });
-
-  if (!rapportResponse.ok) {
-    const err = await rapportResponse.json();
-    throw new Error(err.error?.message || 'Erreur API Anthropic');
+  const systemPrompt = buildRapportPrompt(data, saison, pm, besoin, racesReconnues);
+  let toolInput = await appellerRapportIA(systemPrompt);
+  let rapportMarkdown = neutraliserGenre(stripEmojis(toolInput.rapport_markdown || ''), data.prenom);
+  if (detecterSectionsVides(rapportMarkdown)) {
+    console.warn('[generate] sections vides détectées (quiz) — régénération');
+    const toolInput2 = await appellerRapportIA(systemPrompt);
+    const md2 = neutraliserGenre(stripEmojis(toolInput2.rapport_markdown || ''), data.prenom);
+    if (!detecterSectionsVides(md2)) { toolInput = toolInput2; rapportMarkdown = md2; }
   }
-
-  const rapportResult = await rapportResponse.json();
-  console.log('[generate] IA durée:', Date.now() - t1, 'ms — stop_reason:', rapportResult.stop_reason, '— usage:', JSON.stringify(rapportResult.usage));
-
-  const toolBlock = rapportResult.content.find(b => b.type === 'tool_use');
-  const toolInput = toolBlock ? toolBlock.input : {};
-  const rapportMarkdown = neutraliserGenre(stripEmojis(toolInput.rapport_markdown || ''));
   const enBref = Array.isArray(toolInput.en_bref)
     ? toolInput.en_bref.map(pt => ({ titre: stripEmojis(pt.titre), texte: stripEmojis(pt.texte) }))
     : [];
