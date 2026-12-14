@@ -458,7 +458,7 @@ Raisin, oignon/ail/poireau, chocolat, xylitol, os cuits (risque d'éclats et de 
 ## FORMAT DU RAPPORT (900-1200 mots, titres ## en français)
 
 ⚠️ Chaque section ## doit contenir au moins un paragraphe de texte. Ne jamais laisser un titre ## sans contenu.
-N'utilise JAMAIS la syntaxe blockquote `> ` : écris directement le texte sans ce préfixe.
+N'utilise JAMAIS la syntaxe blockquote markdown ("> " en début de ligne) : écris directement le texte sans ce préfixe.
 
 12 sections obligatoires — prénom ${nom} dans les titres :
 
@@ -882,3 +882,5 @@ module.exports = handler;
 module.exports.buildFoyerInsertBody         = buildFoyerInsertBody;
 module.exports.buildFoyerPatchBody          = buildFoyerPatchBody;
 module.exports._signalerRaceNonReconnue     = _signalerRaceNonReconnue;
+module.exports.buildRapportPrompt           = buildRapportPrompt;
+module.exports.detecterSectionsVides        = detecterSectionsVides;
