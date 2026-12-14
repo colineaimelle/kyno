@@ -91,5 +91,27 @@ console.log('\n=== buildRapportPrompt — format system ===\n');
   assert(detecterSectionsVides('## 1. Titre\n\n## 2. Suite\n\nContenu.'), 'section vide → true');
 }
 
+// ── Croisé : race2 incluse dans le prompt ─────────────────
+{
+  const dataQ2Q2b = { ...DATA_MINIMAL, race: 'labrador', race2: 'labradore' };
+  const r = buildRapportPrompt(dataQ2Q2b, 'Hiver', '12.57', 614, ['Labrador Retriever']);
+  assert(r.includes('labrador × labradore (croisé)'), 'croisé (q2+q2b) : race2 incluse dans le prompt');
+  assert(!r.includes('undefined'), 'pas de "undefined" avec race2');
+}
+{
+  const dataCroise = { ...DATA_MINIMAL, race: 'croisé', race2: 'labradore' };
+  const r = buildRapportPrompt(dataCroise, 'Hiver', '12.57', 614, []);
+  assert(r.includes('croisé labradore'), '"croisé" en q2 + race2 : label correct');
+  assert(!r.includes('undefined'), 'pas de "undefined" avec croisé + race2');
+}
+
+// ── Effort intense : toujours dans le prompt, sans lien fatigue/comportement ──
+{
+  const r = buildRapportPrompt(DATA_MINIMAL, 'Hiver', '12.57', 614, []);
+  assert(r.includes('effort intense'), '"effort intense" présent dans le prompt');
+  assert(!r.match(/effort.*fatig/i), '"effort intense" non lié à la fatigue');
+  assert(!r.match(/effort.*comport/i), '"effort intense" non lié au comportement');
+}
+
 console.log(`\n${passed + failed} tests : ${passed} passés, ${failed} échoués\n`);
 if (failed > 0) process.exit(1);

@@ -25,6 +25,17 @@ console.log('\n=== neutraliserGenre ===\n');
   const r = neutraliserGenre('tu en seras prévenu(e).', 'Viva');
   assert(r === 'on te préviendra par email.', '"tu en seras prévenu(e)" absorbé entièrement');
 }
+// "tu seras prévenu par email" → pas de doublon "par email par email"
+{
+  const r = neutraliserGenre("tu seras prévenu par email dès l'ouverture.", 'Viva');
+  assert(!r.includes('par email par email'), '"par email" original absorbé, pas de doublon');
+  assert(r === "on te préviendra par email dès l'ouverture.", '"tu seras prévenu par email" → "on te préviendra par email" sans répétition');
+}
+{
+  const r = neutraliserGenre('tu seras prévenue par email.', 'Neuf');
+  assert(!r.includes('par email par email'), '"tu seras prévenue par email" → pas de doublon');
+  assert(r === 'on te préviendra par email.', '"tu seras prévenue par email" → "on te préviendra par email"');
+}
 
 // "tu es attentif|attentive" → "[nom] a de la chance de t'avoir"
 {

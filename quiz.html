@@ -1739,7 +1739,8 @@ function validate(step) {
     if (!_poidsAlertConfirmed) {
       const raceSaisie = answers.q2 || '';
       const age = answers.q3 || '';
-      const alerte = window.checkPoidsAlert && window.checkPoidsAlert(raceSaisie, parseFloat(val), age);
+      const isCroise = !!document.getElementById('q2CroiseBox')?.checked;
+      const alerte = !isCroise && window.checkPoidsAlert && window.checkPoidsAlert(raceSaisie, parseFloat(val), age);
       if (alerte) { _showPoidsAlert(alerte.message, alerte.suggestion || null); return false; }
     }
     _poidsAlertConfirmed = false;

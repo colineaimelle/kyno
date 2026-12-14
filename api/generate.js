@@ -57,8 +57,8 @@ function neutraliserGenre(text, prenom) {
   if (!text) return text;
   const nom = prenom ? String(prenom) : 'ton chien';
   return text
-    // "tu seras prévenu(e)" → impersonnel (flag i : majuscule en début de phrase)
-    .replace(/\btu\s+(?:en\s+)?seras\s+prévenu(?:e|\(e\))?(?=[\s.,;:!?]|$)/gi, 'on te préviendra par email')
+    // "tu seras prévenu(e) [par email]" → impersonnel ; absorbe "par email" si déjà présent
+    .replace(/\btu\s+(?:en\s+)?seras\s+prévenu(?:e|\(e\))?\s*(?:par\s+email\b)?(?=[\s.,;:!?]|$)/gi, 'on te préviendra par email')
     // "tu es (adv)? attentif|attentive" → "[nom] a de la chance de t'avoir"
     .replace(/\btu\s+es\s+(?:(?:si|aussi|très|tellement|vraiment)\s+)?attenti(?:f|ve?)\b/gi, `${nom} a de la chance de t'avoir`)
     // "(adv) attentif|attentive" sans "tu es"
@@ -207,15 +207,29 @@ async function resoudreEtSignalerRace(data) {
   const saisie2 = data.race2 || '';
 
   let racesReconnues;
-  if (saisie2 && normaliserRaceRef(saisie).startsWith('crois')) {
-    // Croisé avec deux champs séparés (quiz B)
-    const e1 = chercherRace(saisie2);
-    const e2 = data.race3 ? chercherRace(data.race3) : null;
-    racesReconnues = [e1, e2].filter(Boolean).map(e => e.nom);
+  if (saisie2) {
+    // Case "croisé" cochée dans le quiz (race2 non vide)
+    let nomA, nomB;
+    if (normaliserRaceRef(saisie).startsWith('crois')) {
+      // "croisé" saisi dans q2, races dans q2b (et éventuellement race3)
+      nomA = saisie2;
+      nomB = data.race3 || '';
+    } else {
+      // races dans q2 et q2b (croisé sans le mot "croisé" en q2)
+      nomA = saisie;
+      nomB = saisie2;
+    }
+    const eA = chercherRace(nomA);
+    const eB = nomB ? chercherRace(nomB) : null;
+    racesReconnues = [...new Set([eA, eB].filter(Boolean).map(e => e.nom))];
+    // Signaler race2 non reconnue (typo éventuelle)
+    if (!chercherRace(saisie2)) {
+      const n2 = normaliserRaceRef(saisie2);
+      if (n2) await _signalerRaceNonReconnue(n2, saisie2, data.prenom).catch(() => {});
+    }
   } else {
     const resolved = resolveRaces(saisie);
     racesReconnues = resolved !== null ? resolved : [];
-
     // Alerte H : race non reconnue
     if (resolved === null && saisie) {
       const saisieNorm = normaliserRaceRef(saisie);
@@ -412,10 +426,15 @@ N'utilise AUCUN emoji dans le rapport ni dans l'encadré En bref.
 Dans la section 3 (énergie), ne jamais écrire « exacte » pour les calories — formulation : « son enveloppe énergétique, calculée selon les formules NRC/FEDIAF ».
 Section 8 (Alimentation et comportement) : pas d'allégations vagues du type « magnésium et vitamines B pour l'équilibre nerveux » ni « DHA pour le fonctionnement cognitif harmonieux » — rester sur des conseils concrets et observables. Ne jamais affirmer qu'une réduction des glucides ou des sucres réduit l'agitation ou améliore le comportement chez le chien : ce lien n'est pas établi scientifiquement.
 Section 6 (Prédispositions de race) : utiliser UNIQUEMENT les faits fournis ci-dessous dans DONNÉES DE RACE. Ne pas inventer de poids standard, de gabarit ni de traits de caractère non fournis.
+Exercice et repas : toujours rappeler qu'un effort intense est à éviter dans l'heure avant et l'heure après le repas — timing digestif uniquement, sans lien avec l'énergie ni le tempérament du chien.
 
 ## PROFIL DE ${nom.toUpperCase()}
 - Prénom : ${nom}
-- Race : ${data.race || 'non renseigné'}
+- Race : ${data.race2
+    ? (normaliserRaceRef(data.race || '').startsWith('crois')
+        ? `croisé ${data.race2}${data.race3 ? ' × ' + data.race3 : ''}`
+        : `${data.race} × ${data.race2} (croisé)`)
+    : (data.race || 'non renseigné')}
 - Âge : ${data.age || 'non renseigné'}
 - Poids : ${data.poids ? data.poids + ' kg' : 'non renseigné'}
 - Poids métabolique : ${pm} kg PM

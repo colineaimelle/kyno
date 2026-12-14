@@ -22,6 +22,8 @@ tests/
 
 # Documents divers
 Kyno_*.pdf
+COMPLEMENTS_VALIDES.md
+Claude outputs/
 
 # Fichiers Claude Code (agents, mémoire, config locale)
 .claude/
