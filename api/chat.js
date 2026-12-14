@@ -6,6 +6,7 @@
 const { getSaison, buildEmailMenuHtml }  = require('./_lib/menuGen');
 const { reglesPourChien }              = require('./_lib/regles');
 const { genererMenuFoyer }               = require('./_lib/genererMenuChien');
+const { MODELE_CLAUDE }                  = require('./_lib/modele');
 const { enregistrerMenuChien }           = require('./_lib/enregistrerMenuChien');
 const { buildChienPatch }              = require('./_lib/chatPatch');
 const { lireObjectifs }                = require('./_lib/objectifs');
@@ -242,7 +243,7 @@ FORMAT DU TEXTE dans le champ "reply" : pas d'emoji, pas de tiret cadratin, pas 
         'anthropic-version': '2023-06-01'
       },
       body: JSON.stringify({
-        model: 'claude-sonnet-4-6',
+        model: MODELE_CLAUDE,
         max_tokens: 2500,
         system: systemPrompt,
         tools: [CHAT_TOOL],

@@ -18,6 +18,7 @@
 const { getSaison, buildMultiDogMenuPrompt, ajusterRations } = require('./menuGen');
 const { besoinKcalJour } = require('./energie');
 const { reglesPourChien } = require('./regles');
+const { MODELE_CLAUDE } = require('./modele');
 const { verifierMenu }   = require('./verifierMenu');
 const { kcalTotale }     = require('./calories');
 
@@ -34,7 +35,7 @@ async function appelClaude(chiens, foyer, saison, ciblesKcal, label) {
       'anthropic-version': '2023-06-01',
     },
     body: JSON.stringify({
-      model: 'claude-sonnet-4-6',
+      model: MODELE_CLAUDE,
       max_tokens: MAX_TOKENS,
       system: systemPrompt,
       messages: [{ role: 'user', content: 'Génère le menu au format JSON demandé. Uniquement le JSON, sans balises markdown.' }],

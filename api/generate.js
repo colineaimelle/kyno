@@ -6,6 +6,7 @@ const { waitUntil } = require('@vercel/functions');
 const { besoinKcalJour } = require('./_lib/energie');
 const { reglesPourChien } = require('./_lib/regles');
 const { resolveRaces, factsRace, chercherRace, normaliserRace: normaliserRaceRef } = require('./_lib/races');
+const { MODELE_CLAUDE } = require('./_lib/modele');
 const { genererJeton } = require('./_lib/connexion-jeton');
 const { sanitizeRapportHtml, stripEmojis } = require('./_lib/sanitize-rapport');
 
@@ -564,7 +565,7 @@ async function appellerRapportIA(systemPrompt) {
       'anthropic-version': '2023-06-01'
     },
     body: JSON.stringify({
-      model: 'claude-sonnet-4-6',
+      model: MODELE_CLAUDE,
       max_tokens: 8192,
       tools: [TOOL_RAPPORT],
       tool_choice: { type: 'tool', name: 'rapport_nutritionnel' },
