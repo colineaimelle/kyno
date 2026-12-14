@@ -63,6 +63,10 @@ function neutraliserGenre(text, prenom) {
     .replace(/\btu\s+es\s+(?:(?:si|aussi|très|tellement|vraiment)\s+)?attenti(?:f|ve?)\b/gi, `${nom} a de la chance de t'avoir`)
     // "(adv) attentif|attentive" sans "tu es"
     .replace(/\b(?:si|aussi|très|tellement|vraiment)\s+attenti(?:f|ve?)\b/g, `aux petits soins pour ${nom}`)
+    // "maître/propriétaire/tuteur (adv)? attentif|attentive" — contexte propriétaire sans "tu es"
+    .replace(/\b(?:un(?:e)?\s+)?(?:maître(?:sse)?|propriétaire|tuteur(?:trice)?)\s+(?:(?:si|aussi|très|tellement|vraiment)\s+)?attenti(?:f|ve?)\b/gi, `aux petits soins pour ${nom}`)
+    // "toi (qui es)? attentif|attentive" — contexte propriétaire
+    .replace(/\btoi(?:\s+qui\s+es?)?\s+(?:(?:si|aussi|très|tellement|vraiment)\s+)?attenti(?:f|ve?)\b/gi, `${nom} a de la chance de t'avoir`)
     // écriture inclusive "attentif(ve)" / "attentif.ve"
     .replace(/\battentif\(ve\)/g, `aux petits soins pour ${nom}`)
     .replace(/\battentif\.ve\b/g, `aux petits soins pour ${nom}`)
@@ -70,6 +74,10 @@ function neutraliserGenre(text, prenom) {
     .replace(/\btu\s+es\s+(?:(?:si|aussi|très|tellement|vraiment)\s+)?impliqué(?:e?)(?=[\s.,;:!?]|$)/gi, `tu t'y consacres pour ${nom}`)
     // "(adv) impliqué(e)" sans "tu es"
     .replace(/\b(?:si|aussi|très|tellement|vraiment)\s+impliqué(?:e?)(?=[\s.,;:!?]|$)/g, `aux petits soins pour ${nom}`)
+    // "maître/propriétaire/tuteur (adv)? impliqué(e)" — contexte propriétaire
+    .replace(/\b(?:un(?:e)?\s+)?(?:maître(?:sse)?|propriétaire|tuteur(?:trice)?)\s+(?:(?:si|aussi|très|tellement|vraiment)\s+)?impliqué(?:e?)(?=[\s.,;:!?]|$)/gi, `aux petits soins pour ${nom}`)
+    // "toi qui es (adv)? impliqué(e)" — contexte propriétaire
+    .replace(/\btoi\s+qui\s+e(?:s|st)\s+(?:(?:si|aussi|très|tellement|vraiment)\s+)?impliqué(?:e?)(?=[\s.,;:!?]|$)/gi, `tu t'y consacres pour ${nom}`)
     // écriture inclusive "impliqué(e)" / "impliqué.e"
     .replace(/\bimpliqué\(e\)/g, `aux petits soins pour ${nom}`)
     .replace(/\bimpliqué\.e\b/g, `aux petits soins pour ${nom}`)
@@ -885,3 +893,4 @@ module.exports.buildFoyerPatchBody          = buildFoyerPatchBody;
 module.exports._signalerRaceNonReconnue     = _signalerRaceNonReconnue;
 module.exports.buildRapportPrompt           = buildRapportPrompt;
 module.exports.detecterSectionsVides        = detecterSectionsVides;
+module.exports.neutraliserGenre             = neutraliserGenre;

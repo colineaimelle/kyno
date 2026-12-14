@@ -60,3 +60,31 @@ jourEnvoi: A['jourEnvoi'] || 1,
 ## Sécurité — Ticket séparé (ne pas corriger ici)
 
 Voir rapport RLS dans le commit du chantier jour_envoi.
+
+---
+
+## Migration Sonnet 5.5 (janvier, après lancement)
+
+**À ne faire qu'après le lancement du 4 janvier.** Changer `MODELE_CLAUDE` dans `api/_lib/modele.js`, puis adapter :
+
+### Points bloquants (erreur 400 si non corrigés)
+
+1. **`tool_choice`** : Sonnet 5.5 refuse `{type:"tool"}` et `{type:"any"}` → passer à `{type:"auto"}` + `strict:true` sur chaque outil dans `tools[]`. Ajouter une nouvelle tentative si le modèle ne renvoie pas de bloc `tool_use` (c'est possible avec `auto`).
+
+2. **Thinking activé par défaut** : sans champ `thinking`, Sonnet 5.5 pense avant chaque réponse (adaptive). Ajouter `thinking: {type:"between_tools"}` dans les 3 appels API pour supprimer la réflexion initiale. (`{type:"disabled"}` → erreur 400 sur 5.5.)
+
+### Points à adapter
+
+3. **`max_tokens`** : avec `between_tools`, le quota couvre thinking + texte. Prévoir environ +30 % de tokens pour le même texte qu'avec 4.6. Revoir : `generate.js` 8192 → 12 000, `genererMenuChien.js` idem, `chat.js` 2500 → 3500.
+
+4. **Coût** : Sonnet 5.5 est moins cher ($2/$10 vs $3/$15 MTok), mais +30 % de tokens → à recalculer au réel sur quelques profils.
+
+5. **`output_config: {effort}`** (optionnel) : `"low"`, `"medium"`, `"high"`. Peut contrôler la profondeur du raisonnement entre outils. Tester sans d'abord.
+
+6. **`anthropic-version`** : `2023-06-01` reste compatible, pas de changement forcé.
+
+7. **Parsing `content[]`** : `.find(b => b.type === 'tool_use')` est déjà safe — aucun changement.
+
+### Process de validation
+
+Tester sur **3 profils** (un Labrador, un chien à intolérance, un Chihuahua senior) et comparer les rapports avant/après bascule. Vérifier que les sections ne sont pas vides et que le genre est neutralisé.

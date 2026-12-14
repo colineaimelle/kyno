@@ -2,27 +2,12 @@
 
 // Tests de neutraliserGenre(text, prenom) — vérifie les tournures entières sans accord genré.
 
+const { neutraliserGenre } = require('../api/generate.js');
+
 let passed = 0, failed = 0;
 function assert(cond, msg) {
   if (cond) { console.log(`  ✓  ${msg}`); passed++; }
   else       { console.error(`  ✗  ${msg}`); failed++; }
-}
-
-function neutraliserGenre(text, prenom) {
-  if (!text) return text;
-  const nom = prenom ? String(prenom) : 'ton chien';
-  return text
-    .replace(/\btu\s+(?:en\s+)?seras\s+prévenu(?:e|\(e\))?(?=[\s.,;:!?]|$)/gi, 'on te préviendra par email')
-    .replace(/\btu\s+es\s+(?:(?:si|aussi|très|tellement|vraiment)\s+)?attenti(?:f|ve?)\b/gi, `${nom} a de la chance de t'avoir`)
-    .replace(/\b(?:si|aussi|très|tellement|vraiment)\s+attenti(?:f|ve?)\b/g, `aux petits soins pour ${nom}`)
-    .replace(/\battentif\(ve\)/g, `aux petits soins pour ${nom}`)
-    .replace(/\battentif\.ve\b/g, `aux petits soins pour ${nom}`)
-    .replace(/\btu\s+es\s+(?:(?:si|aussi|très|tellement|vraiment)\s+)?impliqué(?:e?)(?=[\s.,;:!?]|$)/gi, `tu t'y consacres pour ${nom}`)
-    .replace(/\b(?:si|aussi|très|tellement|vraiment)\s+impliqué(?:e?)(?=[\s.,;:!?]|$)/g, `aux petits soins pour ${nom}`)
-    .replace(/\bimpliqué\(e\)/g, `aux petits soins pour ${nom}`)
-    .replace(/\bimpliqué\.e\b/g, `aux petits soins pour ${nom}`)
-    .replace(/\bsûr(?:e)?\s+de\s+toi\b/g, 'en confiance')
-    .replace(/\bprévenu\(e\)/g, 'au courant par email');
 }
 
 console.log('\n=== neutraliserGenre ===\n');
@@ -56,7 +41,7 @@ console.log('\n=== neutraliserGenre ===\n');
 // "(adv) attentif|attentive" sans "tu es" → "aux petits soins pour [nom]"
 {
   const r = neutraliserGenre("un propriétaire aussi attentif à lui.", 'Viva');
-  assert(!r.match(/\battentif\b/), '"attentif" éliminé (sans tu es)');
+  assert(!r.match(/\battentif\b/), '"attentif" éliminé (aussi, sans tu es)');
   assert(r.includes('aux petits soins pour Viva'), '"aussi attentif" → "aux petits soins pour [nom]"');
 }
 {
@@ -67,6 +52,40 @@ console.log('\n=== neutraliserGenre ===\n');
 {
   const r = neutraliserGenre("très attentif à ses besoins.", 'Neuf');
   assert(r.includes('aux petits soins pour Neuf'), '"très attentif" → "aux petits soins pour [nom]"');
+}
+
+// "un maître/maîtresse/propriétaire attentif(ve)" sans adverbe — contexte propriétaire
+{
+  const r = neutraliserGenre("un maître attentif à ses besoins.", 'Viva');
+  assert(!r.match(/\battentif\b/), '"un maître attentif" éliminé');
+  assert(r.includes('aux petits soins pour Viva'), '"un maître attentif" → "aux petits soins pour [nom]"');
+}
+{
+  const r = neutraliserGenre("une maîtresse attentive à ses signaux.", 'Neuf');
+  assert(!r.match(/\battentiv/), '"maîtresse attentive" éliminée');
+  assert(r.includes('aux petits soins pour Neuf'), '"maîtresse attentive" → "aux petits soins pour [nom]"');
+}
+{
+  const r = neutraliserGenre("un propriétaire attentif à ses moindres signaux.", 'Viva');
+  assert(!r.match(/\battentif\b/), '"propriétaire attentif" éliminé');
+  assert(r.includes('aux petits soins pour Viva'), '"propriétaire attentif" → "aux petits soins pour [nom]"');
+}
+
+// "toi (qui es)? attentif|attentive" → "[nom] a de la chance de t'avoir"
+{
+  const r = neutraliserGenre("toi qui es attentif à lui.", 'Viva');
+  assert(!r.match(/\battentif\b/), '"toi qui es attentif" éliminé');
+  assert(r.includes("Viva a de la chance de t'avoir"), '"toi qui es attentif" → "[nom] a de la chance de t\'avoir"');
+}
+
+// Le chien peut être décrit avec l'adjectif qui lui correspond — INCHANGÉ
+{
+  const r = neutraliserGenre("Dix est attentif à son environnement.", 'Dix');
+  assert(r === "Dix est attentif à son environnement.", 'chien mâle "attentif" inchangé');
+}
+{
+  const r = neutraliserGenre("Lola est attentive à ses jouets.", 'Lola');
+  assert(r === "Lola est attentive à ses jouets.", 'chienne femelle "attentive" inchangée');
 }
 
 // écriture inclusive
@@ -101,6 +120,20 @@ console.log('\n=== neutraliserGenre ===\n');
 {
   const r = neutraliserGenre("si impliquée dans sa santé.", 'Neuf');
   assert(r.includes('aux petits soins pour Neuf'), '"si impliquée" → "aux petits soins pour [nom]"');
+}
+
+// "un propriétaire impliqué" sans adverbe — contexte propriétaire
+{
+  const r = neutraliserGenre("un propriétaire impliqué dans sa santé.", 'Viva');
+  assert(!r.match(/\bimpliqué\b/), '"propriétaire impliqué" éliminé');
+  assert(r.includes('aux petits soins pour Viva'), '"propriétaire impliqué" → "aux petits soins pour [nom]"');
+}
+
+// "toi qui es impliqué(e)" — contexte propriétaire
+{
+  const r = neutraliserGenre("toi qui es impliqué dans son quotidien.", 'Neuf');
+  assert(!r.match(/\bimpliqué/), '"toi qui es impliqué" éliminé');
+  assert(r.includes("tu t'y consacres pour Neuf"), '"toi qui es impliqué" → "tu t\'y consacres pour [nom]"');
 }
 
 // écriture inclusive impliqué

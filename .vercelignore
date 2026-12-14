@@ -21,7 +21,7 @@ scripts/
 tests/
 
 # Documents divers
-Kyno_Les_biscuits_de_Noel_de_Viva.pdf
+Kyno_*.pdf
 
 # Fichiers Claude Code (agents, mémoire, config locale)
 .claude/
