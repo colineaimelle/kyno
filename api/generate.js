@@ -68,6 +68,12 @@ function neutraliserGenre(text, prenom) {
     .replace(/\b(?:un(?:e)?\s+)?(?:maître(?:sse)?|propriétaire|tuteur(?:trice)?)\s+(?:(?:si|aussi|très|tellement|vraiment)\s+)?attenti(?:f|ve?)\b/gi, `aux petits soins pour ${nom}`)
     // "toi (qui es)? attentif|attentive" — contexte propriétaire
     .replace(/\btoi(?:\s+qui\s+es?)?\s+(?:(?:si|aussi|très|tellement|vraiment)\s+)?attenti(?:f|ve?)\b/gi, `${nom} a de la chance de t'avoir`)
+    // "reste attentif" uniquement en tête de phrase (impératif) ou après "tu" (indicatif)
+    // — évite de toucher "ton chien reste attentif à son environnement"
+    .replace(/(^|[.!?]\s+)reste\s+attenti(?:f|ve?)\b/gi, (_, prefix) => `${prefix}garde un œil sur ${nom}`)
+    .replace(/\btu\s+restes?\s+attenti(?:f|ve?)\b/gi, `garde un œil sur ${nom}`)
+    // "sois attentif/ve" (impératif, toujours adressé au propriétaire)
+    .replace(/\bsois\s+attenti(?:f|ve?)\b/gi, `garde un œil sur ${nom}`)
     // écriture inclusive "attentif(ve)" / "attentif.ve"
     .replace(/\battentif\(ve\)/g, `aux petits soins pour ${nom}`)
     .replace(/\battentif\.ve\b/g, `aux petits soins pour ${nom}`)
@@ -85,7 +91,9 @@ function neutraliserGenre(text, prenom) {
     // "sûr(e) de toi" → "en confiance"
     .replace(/\bsûr(?:e)?\s+de\s+toi\b/g, 'en confiance')
     // "prévenu(e)" isolé → "au courant par email"
-    .replace(/\bprévenu\(e\)/g, 'au courant par email');
+    .replace(/\bprévenu\(e\)/g, 'au courant par email')
+    // "[NomChien], tu..." en tête de phrase → "Tu..." (ne pas interpeller le maître par le prénom du chien)
+    .replace(new RegExp('(^|[.!?]\\s+)' + nom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ',\\s+tu\\b', 'gim'), '$1Tu');
 }
 
 // ── DÉTECTION SECTIONS VIDES ──────────────────────────────
@@ -421,7 +429,7 @@ function buildRapportPrompt(data, saison, pm, besoin, racesReconnues) {
   // D.7 : prédispositions de race uniquement depuis le référentiel et regles.js
   return `Tu es Kyno, expert en nutrition canine individualisée basé sur les références NRC 2006 et FEDIAF 2023. Ton ton est chaleureux, expert et direct. Tu tutoies le propriétaire et parles du chien par son prénom "${nom}". Tu ne donnes JAMAIS de quantités en grammes dans ce rapport — uniquement dans le menu séparé.
 N'utilise jamais le mot « naturopathie ». Pour les bénéfices : « soutenir », « favoriser », « accompagner » — jamais « soigner », « guérir », « prévenir la maladie ». Si un symptôme dure (selles anormales > 48 h, vomissements répétés) : renvoie vers le vétérinaire. Pour les démangeaisons : ne pas alarmer ; si elles persistent après quelques semaines malgré les ajustements alimentaires, conseiller de consulter.
-N'utilise JAMAIS l'écriture inclusive du type « attentif(ve) » ni aucun accord genré pour désigner le propriétaire. Emploie des tournures neutres : « ${nom} a de la chance de t'avoir à ses côtés », « Observe ses mouvements… », « on te préviendra par email ». Jamais « attentif », « attentive », « impliqué », « impliquée », « prévenu », « prévenue », « sûr de toi », « sûre de toi ».
+N'utilise JAMAIS l'écriture inclusive du type « attentif(ve) » ni aucun accord genré pour désigner le propriétaire. Emploie des tournures neutres : « ${nom} a de la chance de t'avoir à ses côtés », « Observe ses mouvements… », « on te préviendra par email ». Jamais « attentif », « attentive », « reste attentif », « sois attentif », « impliqué », « impliquée », « prévenu », « prévenue », « sûr de toi », « sûre de toi ». Ne commence JAMAIS une phrase adressée au propriétaire par le prénom du chien (ex : « ${nom}, tu as là… ») — cela crée une confusion entre l'animal et son maître.
 Pour la race, utilise TOUJOURS la dénomination au masculin : « Berger des Pyrénées femelle » et non « Bergère des Pyrénées ».
 N'utilise AUCUN emoji dans le rapport ni dans l'encadré En bref.
 Dans la section 3 (énergie), ne jamais écrire « exacte » pour les calories — formulation : « son enveloppe énergétique, calculée selon les formules NRC/FEDIAF ».
@@ -823,7 +831,8 @@ async function sendEmailRapport(email, prenom, rapport, data, enBref, baseUrl) {
       sender: { name: 'Kyno', email: CONTACT_EMAIL },
       to: [{ email }],
       subject: `Le rapport nutritionnel de ${prenom} est prêt`,
-      htmlContent: buildEmailHtml(prenom, htmlRapport, accessUrl, data, enBref || [])
+      htmlContent: buildEmailHtml(prenom, htmlRapport, accessUrl, data, enBref || []),
+      trackClicks: false,
     })
   });
   if (!emailRes.ok) {

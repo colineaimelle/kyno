@@ -542,7 +542,7 @@ const REGLES = [
   {
     id: 'plante-gingembre',
     declencheur: { type: 'plante', condition: 'adulte-toujours' },
-    consigneMenu: "Gingembre possible en ingrédient culinaire : petite quantité, sans allégation de santé",
+    consigneMenu: "Gingembre possible en ingrédient culinaire : petite quantité, quelques fois par semaine en rotation, sans allégation de santé",
     conseilProprietaire: null,
     preuve: 'culinaire',
     controle: { type: 'plante', contre_indications: ['anticoagulants'] },

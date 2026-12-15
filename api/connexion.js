@@ -117,6 +117,10 @@ async function assurerUtilisateur(email) {
 
 async function genererLienSupabase(email, baseUrl) {
   const redirectTo = (baseUrl || SITE_URL) + '/espace-client.html';
+
+  // Log temporaire diagnostic #debug-connexion — à retirer après validation
+  console.log('[connexion:debug] redirect_to envoyé à generate_link:', redirectTo);
+
   const res = await fetch(`${SB_URL}/auth/v1/admin/generate_link`, {
     method: 'POST',
     headers: sbHeaders(),
@@ -131,7 +135,19 @@ async function genererLienSupabase(email, baseUrl) {
     return null;
   }
   const data = await res.json().catch(() => ({}));
-  return data.action_link || data.properties?.action_link || null;
+  const actionLink = data.action_link || data.properties?.action_link || null;
+
+  // Log temporaire : redirect_to que Supabase a réellement encapsulé dans l'action_link
+  if (actionLink) {
+    try {
+      const rdDecoded = new URL(actionLink).searchParams.get('redirect_to');
+      console.log('[connexion:debug] redirect_to dans action_link Supabase:', rdDecoded || '(absent)');
+    } catch (_) {
+      console.log('[connexion:debug] action_link (début):', String(actionLink).slice(0, 120));
+    }
+  }
+
+  return actionLink;
 }
 
 async function compterEnvoisRecents(email) {
@@ -173,6 +189,7 @@ async function creerEtEnvoyerJeton(email, baseUrl) {
       to: [{ email, name: email }],
       subject: 'Ton nouveau lien de connexion Kyno',
       htmlContent: buildEmailRelance(connexionUrl),
+      trackClicks: false,
     }),
   });
   if (!mailRes.ok) {

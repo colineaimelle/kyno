@@ -287,7 +287,8 @@ async function sendEmailMenu(email, prenom, menuData, baseUrl) {
       sender: { name: 'Kyno', email: CONTACT_EMAIL },
       to: [{ email, name: prenom }],
       subject: `Le menu de la semaine de ${prenom}`,
-      htmlContent: buildEmailMenuHtml(prenom, menuData, baseUrl)
+      htmlContent: buildEmailMenuHtml(prenom, menuData, baseUrl),
+      trackClicks: false,
     })
   });
 }

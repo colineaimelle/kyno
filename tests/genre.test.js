@@ -200,6 +200,35 @@ console.log('\n=== neutraliserGenre ===\n');
   assert(neutraliserGenre(txt, 'Viva') === txt, 'tournure neutre déjà présente inchangée');
 }
 
+// Impératifs "reste/sois attentif|attentive"
+{
+  const r = neutraliserGenre("Reste attentif aux signaux de Viva.", 'Viva');
+  assert(!r.match(/\battentif\b/), '"reste attentif" (début de phrase) éliminé');
+  assert(r.includes("garde un œil sur Viva"), '"reste attentif" (début de phrase) → "garde un œil sur [nom]"');
+}
+{
+  const r = neutraliserGenre("Sois attentive à ses réactions.", 'Lola');
+  assert(!r.match(/\battentiv/), '"sois attentive" éliminée');
+  assert(r.includes("garde un œil sur Lola"), '"sois attentive" → "garde un œil sur [nom]"');
+}
+// "reste attentif" sur le chien (descriptif) → inchangé
+{
+  const r = neutraliserGenre("Ton chien reste attentif à son environnement.", 'Viva');
+  assert(r === "Ton chien reste attentif à son environnement.", 'chien "reste attentif" inchangé (descriptif)');
+}
+
+// "[NomChien], tu..." en tête de phrase → "Tu..."
+{
+  const r = neutraliserGenre("Quatorze, tu as là un chien remarquable.", 'Quatorze');
+  assert(!r.startsWith('Quatorze,'), '"NomChien, tu..." ne commence plus par le prénom');
+  assert(r.startsWith('Tu'), '"NomChien, tu..." → commence par "Tu"');
+}
+{
+  const r = neutraliserGenre("Un rapport complet. Lola, tu peux être fière.", 'Lola');
+  assert(!r.includes('Lola, tu'), '"NomChien, tu" après point éliminé');
+  assert(r.includes('. Tu peux être fière.'), '"NomChien, tu..." → "Tu..." après point');
+}
+
 // Null / vide — pas de crash
 assert(neutraliserGenre(null) === null, 'null → null');
 assert(neutraliserGenre('') === '', 'vide → vide');
