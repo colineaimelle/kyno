@@ -75,5 +75,23 @@ assert(
   assert(connexionUrl === 'https://monkyno.fr/connexion.html?t=abc123', 'connexionUrl pointe vers prod');
 }
 
+// ── generate.js — URL dynamique dans la chaîne email rapport ─────────────────
+{
+  const fs   = require('fs');
+  const path = require('path');
+  const src  = fs.readFileSync(path.join(__dirname, '../api/generate.js'), 'utf8');
+
+  console.log('\n=== generate.js — chaîne email rapport (waitUntil → connexion.html) ===\n');
+
+  assert(!src.includes('https://project-jlc6z.vercel.app'),
+    'generate.js : pas d\'URL project-jlc6z codée en dur');
+  assert(src.includes('const baseUrl = reqBaseUrl(req)'),
+    'generate.js : baseUrl = reqBaseUrl(req) dans le handler');
+  assert(src.includes('generateRapportAndSend(data, ordre, baseUrl)'),
+    'generate.js : baseUrl transmis à generateRapportAndSend (waitUntil)');
+  assert(src.includes('${siteBase}/connexion.html'),
+    'generate.js : lien connexion.html construit depuis siteBase (pas SITE_URL brut)');
+}
+
 console.log(`\n${passed + failed} tests : ${passed} passés, ${failed} échoués\n`);
 if (failed > 0) process.exit(1);
