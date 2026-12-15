@@ -21,6 +21,8 @@ const { reglesPourChien } = require('./regles');
 const { MODELE_CLAUDE } = require('./modele');
 const { verifierMenu }   = require('./verifierMenu');
 const { kcalTotale }     = require('./calories');
+const { filtrerMenuComplements } = require('./complements');
+const { injecterDoseCMV } = require('./cmv');
 
 const MAX_TOKENS = 8000;
 
@@ -203,7 +205,13 @@ async function genererMenuFoyer(chiensRaw, foyer, options = {}) {
     }
   }
 
-  // 3.5. Annoter les mc passants avec les valeurs nutritionnelles vérifiées (stockées sur le chien)
+  // 3.5. Filtre post-génération : retirer les compléments du référentiel "retiré"
+  filtrerMenuComplements(menuDataFinal);
+
+  // 3.55. Injection de la dose CMV Vit'i5 (calcul déterministe côté serveur)
+  injecterDoseCMV(menuDataFinal, chienMap);
+
+  // 3.6. Annoter les mc passants avec les valeurs nutritionnelles vérifiées (stockées sur le chien)
   if (menuDataFinal.chiens && menuDataFinal.chiens.length > 0) {
     const todayApports = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
     for (const mc of menuDataFinal.chiens) {

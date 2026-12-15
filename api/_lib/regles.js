@@ -65,6 +65,12 @@ function estSenior(chien) {
   return ageEnAns(age) >= seuilSenior(poids);
 }
 
+function estChiot(chien) {
+  const age = normaliser(chien.age || '');
+  if (!age) return false;
+  return ageEnAns(age) < 1;
+}
+
 function aTraitement(chien) {
   const t = normaliser(chien.traitements || '');
   return t.length > 0 && t !== 'aucun';
@@ -527,27 +533,35 @@ const REGLES = [
 
   {
     id: 'plante-curcuma',
-    declencheur: { type: 'plante', condition: 'articulations-ou-senior' },
-    consigneMenu: "Curcuma possible (adulte) : petite quantité avec un peu de poivre noir et de matière grasse — soutien articulaire",
-    conseilProprietaire: "Curcuma en petite quantité dans la recette, avec un peu de poivre et de matière grasse pour l'absorption.",
-    preuve: 'plausible',
+    declencheur: { type: 'plante', condition: 'adulte-toujours' },
+    consigneMenu: "Curcuma possible en ingrédient culinaire : pincée, quelques fois par semaine, sans poivre noir, sans allégation articulaire",
+    conseilProprietaire: "Une touche de curcuma dans la recette, sans poivre noir.",
+    preuve: 'culinaire',
     controle: { type: 'plante', contre_indications: ['anticoagulants', 'calculs biliaires', 'chirurgie'] },
   },
   {
     id: 'plante-gingembre',
-    declencheur: { type: 'plante', condition: 'nausees-transport' },
-    consigneMenu: 'Gingembre frais possible : petite quantité pour les petites nausées ou le transport',
+    declencheur: { type: 'plante', condition: 'adulte-toujours' },
+    consigneMenu: "Gingembre possible en ingrédient culinaire : petite quantité, sans allégation de santé",
     conseilProprietaire: null,
-    preuve: 'tradition',
+    preuve: 'culinaire',
     controle: { type: 'plante', contre_indications: ['anticoagulants'] },
+  },
+  {
+    id: 'plante-gingembre-nausees',
+    declencheur: { type: 'plante', condition: 'nausees-transport' },
+    consigneMenu: null,
+    conseilProprietaire: "Pour les nausées ou le mal des transports récurrents, parles-en à ton vétérinaire.",
+    preuve: 'etabli',
+    controle: null,
   },
   {
     id: 'plante-persil',
     declencheur: { type: 'plante', condition: 'haleine' },
-    consigneMenu: "Persil frais possible : très petite quantité pour l'haleine",
-    conseilProprietaire: null,
-    preuve: 'tradition',
-    controle: { type: 'plante', contre_indications: ['problemes renaux', 'rein'] },
+    consigneMenu: null,
+    conseilProprietaire: "Une mauvaise haleine peut cacher un problème dentaire : parles-en à ton vétérinaire.",
+    preuve: 'etabli',
+    controle: null,
   },
   {
     id: 'plante-huile-algues',
@@ -655,9 +669,19 @@ function reglesPourChien(chien, date) {
       case 'plante': {
         if (bloquees) break;
         switch (decl.condition) {
-          case 'articulations-ou-senior':
-            if (hasRaceArticulations || senior) resultat.push(regle);
+          case 'adulte-toujours': {
+            // Garde chiot : pas de curcuma ni gingembre pour les chiots
+            if (estChiot(chien)) break;
+            // Garde oxalate : pas de curcuma pour les races à risque d'oxalates
+            if (regle.id === 'plante-curcuma') {
+              const hasOxalate = Array.isArray(chien.races_reconnues)
+                ? matchRacesReconnues(chien.races_reconnues, RACES_OXALATE)
+                : matchRace(race, RACES_OXALATE);
+              if (hasOxalate) break;
+            }
+            resultat.push(regle);
             break;
+          }
           case 'nausees-transport': {
             const obs = (Array.isArray(chien.observations) ? chien.observations : [])
               .map(o => normaliser(o.texte || '')).join(' ');

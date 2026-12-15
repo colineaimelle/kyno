@@ -112,6 +112,70 @@ console.log('\n=== Tests regles.js — reglesPourChien : plantes bloquées si tr
   assert(hasRegle(malade, 'plante-garde'), 'maladie déclarée → plante-garde');
 }
 
+console.log('\n=== Tests regles.js — plantes : adulte-toujours (curcuma + gingembre) ===\n');
+
+{
+  // Labrador adulte sans traitement → curcuma ET gingembre (adulte-toujours)
+  const adulte = reglesPourChien(
+    { race: 'labrador', poids: 28, age: '3 à 7 ans' },
+    new Date(2026, 2, 1)
+  );
+  assert(hasRegle(adulte, 'plante-curcuma'), 'adulte sans traitement → curcuma actif');
+  assert(hasRegle(adulte, 'plante-gingembre'), 'adulte sans traitement → gingembre actif');
+  const curcuma = adulte.find(r => r.id === 'plante-curcuma');
+  assert(curcuma && !curcuma.consigneMenu.includes('avec un peu de poivre noir'), 'curcuma → "avec un peu de poivre noir" retiré de la consigne');
+  assert(curcuma && !curcuma.consigneMenu.includes('soutien articulaire'), 'curcuma → "soutien articulaire" retiré de la consigne');
+}
+
+{
+  // Chiot → ni curcuma ni gingembre
+  const chiot = reglesPourChien(
+    { race: 'labrador', poids: 8, age: 'moins de 6 mois' },
+    new Date(2026, 2, 1)
+  );
+  assert(!hasRegle(chiot, 'plante-curcuma'), 'chiot → pas de curcuma');
+  assert(!hasRegle(chiot, 'plante-gingembre'), 'chiot → pas de gingembre');
+}
+
+{
+  // Schnauzer nain (race oxalate) → pas de curcuma, gingembre OK
+  const schnauzer = reglesPourChien(
+    { race: 'schnauzer nain', poids: 7, age: '3 à 7 ans' },
+    new Date(2026, 2, 1)
+  );
+  assert(!hasRegle(schnauzer, 'plante-curcuma'), 'schnauzer nain (oxalate) → pas de curcuma');
+  assert(hasRegle(schnauzer, 'plante-gingembre'), 'schnauzer nain → gingembre OK (pas de garde oxalate)');
+}
+
+{
+  // Haleine déclarée → vet orientation, pas de consigneMenu persil
+  const haleine = reglesPourChien(
+    { race: 'labrador', poids: 28, age: '3 à 7 ans',
+      observations: [{ texte: 'mauvaise haleine' }] },
+    new Date(2026, 2, 1)
+  );
+  assert(hasRegle(haleine, 'plante-persil'), 'haleine déclarée → règle plante-persil présente');
+  const persil = haleine.find(r => r.id === 'plante-persil');
+  assert(persil && !persil.consigneMenu, 'plante-persil → consigneMenu null (plus de suggestion)');
+  assert(persil && persil.conseilProprietaire && persil.conseilProprietaire.includes('vétérinaire'),
+    'plante-persil → conseilProprietaire → vétérinaire');
+}
+
+{
+  // Nausées déclarées → règle gingembre-nausees (vet message), gingembre adulte-toujours aussi actif
+  const nausees = reglesPourChien(
+    { race: 'labrador', poids: 28, age: '3 à 7 ans',
+      observations: [{ texte: 'nausées en voiture' }] },
+    new Date(2026, 2, 1)
+  );
+  assert(hasRegle(nausees, 'plante-gingembre-nausees'), 'nausées → plante-gingembre-nausees présente');
+  const gingNausee = nausees.find(r => r.id === 'plante-gingembre-nausees');
+  assert(gingNausee && !gingNausee.consigneMenu, 'gingembre-nausees → pas de consigneMenu');
+  assert(gingNausee && gingNausee.conseilProprietaire && gingNausee.conseilProprietaire.includes('vétérinaire'),
+    'gingembre-nausees → orientation vétérinaire');
+  assert(hasRegle(nausees, 'plante-gingembre'), 'nausées + adulte → gingembre adulte-toujours aussi actif');
+}
+
 console.log('\n=== Tests regles.js — reglesPourChien : mars → mue ===\n');
 
 {

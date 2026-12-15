@@ -5,6 +5,7 @@
 
 const { getSaison, buildEmailMenuHtml }  = require('./_lib/menuGen');
 const { reglesPourChien }              = require('./_lib/regles');
+const { choisirComplements, complementsPromptSection } = require('./_lib/complements');
 const { genererMenuFoyer }               = require('./_lib/genererMenuChien');
 const { MODELE_CLAUDE }                  = require('./_lib/modele');
 const { enregistrerMenuChien }           = require('./_lib/enregistrerMenuChien');
@@ -155,6 +156,9 @@ module.exports = async function handler(req, res) {
       .filter((v, i, a) => a.indexOf(v) === i)
       .map(c => `  - ${c}`).join('\n');
 
+    const choisisComplements = choisirComplements(profile);
+    const complementsSection = complementsPromptSection(choisisComplements);
+
     const systemPrompt = `Tu es Kyno, expert en nutrition canine individualisée (NRC 2006, FEDIAF 2023).
 Tu suis l'évolution de ${nom} (${profile.race || 'race inconnue'}, ${profile.poids ? profile.poids + ' kg' : 'poids inconnu'}, ${profile.sexe || 'sexe inconnu'}).
 Tu es chaleureux, précis et direct. Tu tutoies toujours le propriétaire et parles du chien par son prénom.
@@ -175,6 +179,8 @@ ${consignesChat || '(aucun ajustement spécifique)'}
 CONSEILS ACTIFS AU PROPRIÉTAIRE :
 ${conseilsChat || '(aucun conseil spécifique)'}
 Ces règles doivent guider tes recommandations alimentaires et toute génération de menu pour ${nom}. Ne jamais utiliser le mot « naturopathie ». Pour les bénéfices : « soutenir », « favoriser », « accompagner » — jamais « soigner » ni « guérir ».
+
+${complementsSection}
 
 PROFIL COMPLET :
 - Race : ${profile.race || 'non renseignée'}
