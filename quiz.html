@@ -416,12 +416,18 @@ textarea{resize:vertical;min-height:100px;}
           <p class="step-hint">L'âge détermine ses besoins énergétiques et le ratio calcium/phosphore idéal.</p>
         </div>
         <div class="bd-texts" id="q3">
-          <div class="bd-text opt" onclick="radio('q3',this,'moins de 6 mois')"><span class="bd-text-label">Moins de 6 mois</span><span class="bd-text-sub">Chiot</span></div>
-          <div class="bd-text opt" onclick="radio('q3',this,'6 mois à 1 an')"><span class="bd-text-label">6 mois à 1 an</span><span class="bd-text-sub">Chiot en croissance</span></div>
-          <div class="bd-text opt" onclick="radio('q3',this,'1 à 3 ans')"><span class="bd-text-label">1 à 3 ans</span><span class="bd-text-sub">Jeune adulte</span></div>
-          <div class="bd-text opt" onclick="radio('q3',this,'3 à 7 ans')"><span class="bd-text-label">3 à 7 ans</span><span class="bd-text-sub">Adulte</span></div>
-          <div class="bd-text opt" onclick="radio('q3',this,'7 à 10 ans')"><span class="bd-text-label">7 à 10 ans</span><span class="bd-text-sub">Mature</span></div>
-          <div class="bd-text opt" onclick="radio('q3',this,'plus de 10 ans')"><span class="bd-text-label">Plus de 10 ans</span><span class="bd-text-sub">Senior</span></div>
+          <div class="bd-text opt" onclick="radio('q3',this,'moins de 6 mois'); showAgeMois('moins de 6 mois')"><span class="bd-text-label">Moins de 6 mois</span><span class="bd-text-sub">Chiot</span></div>
+          <div class="bd-text opt" onclick="radio('q3',this,'6 mois à 1 an'); showAgeMois('6 mois à 1 an')"><span class="bd-text-label">6 mois à 1 an</span><span class="bd-text-sub">Chiot en croissance</span></div>
+          <div class="bd-text opt" onclick="radio('q3',this,'1 à 3 ans'); showAgeMois('1 à 3 ans')"><span class="bd-text-label">1 à 3 ans</span><span class="bd-text-sub">Jeune adulte</span></div>
+          <div class="bd-text opt" onclick="radio('q3',this,'3 à 7 ans'); showAgeMois(null)"><span class="bd-text-label">3 à 7 ans</span><span class="bd-text-sub">Adulte</span></div>
+          <div class="bd-text opt" onclick="radio('q3',this,'7 à 10 ans'); showAgeMois(null)"><span class="bd-text-label">7 à 10 ans</span><span class="bd-text-sub">Mature</span></div>
+          <div class="bd-text opt" onclick="radio('q3',this,'plus de 10 ans'); showAgeMois(null)"><span class="bd-text-label">Plus de 10 ans</span><span class="bd-text-sub">Senior</span></div>
+        </div>
+        <div class="sub-question" id="q3-mois-wrap">
+          <div class="sub-label">Âge précis (en mois)</div>
+          <div class="field-card" style="margin-top:8px;">
+            <input type="number" id="q3-mois" placeholder="Ex : 8" min="1" max="23" style="width:140px;font-family:inherit;font-size:16px;padding:12px;border-radius:10px;border:2px solid var(--trait);">
+          </div>
         </div>
         <div class="step-nav">
           <button class="btn-back" onclick="prev(3)">Retour</button>
@@ -482,9 +488,17 @@ textarea{resize:vertical;min-height:100px;}
         <div class="sub-question" id="q5sub">
           <div class="sub-label" id="q5subLabel">Est-il castré ?</div>
           <div class="bd-texts" id="q5b" style="margin-top:8px;">
-            <div class="bd-text opt" onclick="radio('q5b',this,'oui')"><span class="bd-text-label">Oui</span></div>
-            <div class="bd-text opt" onclick="radio('q5b',this,'non')"><span class="bd-text-label">Non</span></div>
-            <div class="bd-text opt" onclick="radio('q5b',this,'je ne sais pas')"><span class="bd-text-label">Je ne sais pas</span></div>
+            <div class="bd-text opt" onclick="radio('q5b',this,'oui'); showGestationSub(false)"><span class="bd-text-label">Oui</span></div>
+            <div class="bd-text opt" onclick="radio('q5b',this,'non'); showGestationSub(true)"><span class="bd-text-label">Non</span></div>
+            <div class="bd-text opt" onclick="radio('q5b',this,'je ne sais pas'); showGestationSub(false)"><span class="bd-text-label">Je ne sais pas</span></div>
+          </div>
+        </div>
+        <div class="sub-question" id="q5c-wrap">
+          <div class="sub-label">Est-elle gestante ou allaite-t-elle en ce moment ?</div>
+          <div class="bd-texts" id="q5c" style="margin-top:8px;">
+            <div class="bd-text opt" onclick="radio('q5c',this,'gestante')"><span class="bd-text-label">Oui, elle est gestante</span></div>
+            <div class="bd-text opt" onclick="radio('q5c',this,'allaitante')"><span class="bd-text-label">Oui, elle allaite</span></div>
+            <div class="bd-text opt" onclick="radio('q5c',this,'non')"><span class="bd-text-label">Non</span></div>
           </div>
         </div>
         <div class="step-nav">
@@ -563,33 +577,9 @@ textarea{resize:vertical;min-height:100px;}
           <div class="bd-card opt" onclick="radio('q8',this,'non'); showMaladies(false)"><div class="bd-card-check">✓</div><div class="bd-card-illo"><span class="viva-illo" data-illo="cross-soft" style="width:64px;height:64px;display:block;"></span></div><span class="bd-card-label">Non</span></div>
         </div>
         <div class="sub-question" id="maladiesSub">
-          <div class="sub-label">Lesquelles ? (plusieurs choix possibles)</div>
-          <div class="bd-texts cols-2" id="q8maladies" style="margin-top:8px;">
-            <div class="bd-text opt" onclick="multi('q8maladies',this,'hypothyroïdie')"><span class="bd-text-label">Hypothyroïdie</span></div>
-            <div class="bd-text opt" onclick="multi('q8maladies',this,'hyperthyroïdie')"><span class="bd-text-label">Hyperthyroïdie</span></div>
-            <div class="bd-text opt" onclick="multi('q8maladies',this,'maladie de Cushing')"><span class="bd-text-label">Maladie de Cushing</span></div>
-            <div class="bd-text opt" onclick="multi('q8maladies',this,'arthrose')"><span class="bd-text-label">Arthrose</span></div>
-            <div class="bd-text opt" onclick="multi('q8maladies',this,'dysplasie')"><span class="bd-text-label">Dysplasie</span></div>
-            <div class="bd-text opt" onclick="multi('q8maladies',this,'cancer')"><span class="bd-text-label">Cancer / tumeur</span></div>
-            <div class="bd-text opt" onclick="multi('q8maladies',this,'épilepsie')"><span class="bd-text-label">Épilepsie</span></div>
-            <div class="bd-text opt" onclick="multi('q8maladies',this,'maladie cardiaque')"><span class="bd-text-label">Maladie cardiaque</span></div>
-            <div class="bd-text opt" onclick="multi('q8maladies',this,'maladie rénale')"><span class="bd-text-label">Maladie rénale</span></div>
-            <div class="bd-text opt" onclick="multi('q8maladies',this,'calculs urinaires struvite')"><span class="bd-text-label">Calculs urinaires (struvite)</span></div>
-            <div class="bd-text opt" onclick="multi('q8maladies',this,'calculs urinaires oxalate')"><span class="bd-text-label">Calculs urinaires (oxalate)</span></div>
-            <div class="bd-text opt" onclick="multi('q8maladies',this,'diabète')"><span class="bd-text-label">Diabète</span></div>
-            <div class="bd-text opt" onclick="multi('q8maladies',this,'malabsorption intestinale')"><span class="bd-text-label">Malabsorption intestinale</span></div>
-            <div class="bd-text opt" onclick="multi('q8maladies',this,'MICI')"><span class="bd-text-label">MICI (maladie inflammatoire)</span></div>
-            <div class="bd-text opt" onclick="multi('q8maladies',this,'pancréatite')"><span class="bd-text-label">Pancréatite</span></div>
-            <div class="bd-text opt" onclick="multi('q8maladies',this,'insuffisance hépatique')"><span class="bd-text-label">Insuffisance hépatique</span></div>
-            <div class="bd-text opt" onclick="multi('q8maladies',this,'leishmaniose')"><span class="bd-text-label">Leishmaniose</span></div>
-            <div class="bd-text opt" onclick="multi('q8maladies',this,'obésité')"><span class="bd-text-label">Obésité</span></div>
-            <div class="bd-text opt" onclick="multi('q8maladies',this,'allergies cutanées')"><span class="bd-text-label">Allergies cutanées diagnostiquées</span></div>
-            <div class="bd-text opt" onclick="multi('q8maladies',this,'problèmes dentaires')"><span class="bd-text-label">Problèmes dentaires / ne peut plus mâcher</span></div>
-            <div class="bd-text opt" onclick="multi('q8maladies',this,'convalescence')"><span class="bd-text-label">Convalescence post-opératoire</span></div>
-            <div class="bd-text opt" onclick="multi('q8maladies',this,'autre maladie'); toggleAutre('q8maladies')"><span class="bd-text-label">Autre</span></div>
-          </div>
-          <div class="field-card" id="q8maladies-autre-wrap" style="display:none;margin-top:14px;">
-            <input type="text" id="q8maladies-autre" placeholder="Précise la maladie…" autocomplete="off">
+          <div class="sub-label">Laquelle / lesquelles ?</div>
+          <div class="field-card" style="margin-top:8px;">
+            <input type="text" id="q8maladies-texte" placeholder="Ex : hypothyroïdie, arthrose, insuffisance rénale…" autocomplete="off">
           </div>
         </div>
         <div class="step-nav">
@@ -702,8 +692,8 @@ textarea{resize:vertical;min-height:100px;}
       <section class="planche-g">
         <span class="narrateur" data-short="Chapitre 2 · question 6 sur 7">Chapitre 2 : sa santé · question 6 sur 7</span>
         <div>
-          <h2 class="step-question">Des intolérances<br><em>alimentaires connues ?</em></h2>
-          <p class="step-hint">Ces ingrédients seront exclus de tous ses menus, y compris dans les compléments.</p>
+          <h2 class="step-question">Des aliments<br><em>à exclure de ses menus ?</em></h2>
+          <p class="step-hint">Ces aliments seront exclus de tous ses menus, y compris dans les compléments.</p>
         </div>
         <div class="bd-texts cols-2" id="q12">
           <div class="bd-text opt" onclick="multi('q12',this,'aucune')"><span class="bd-text-label">Aucune connue</span></div>
@@ -720,7 +710,11 @@ textarea{resize:vertical;min-height:100px;}
           <div class="bd-text opt" onclick="multi('q12',this,'autre'); toggleAutre('q12')"><span class="bd-text-label">Autre</span></div>
         </div>
         <div class="field-card" id="q12-autre-wrap" style="display:none;">
-          <input type="text" id="q12-autre" placeholder="Précise l'intolérance…" autocomplete="off">
+          <input type="text" id="q12-autre" placeholder="Précise l'aliment…" autocomplete="off">
+        </div>
+        <div class="field-card" style="margin-top:14px;">
+          <label style="font-size:13px;color:var(--lilas);display:block;margin-bottom:6px;">Raison de l'exclusion (facultative)</label>
+          <input type="text" id="q12raison" placeholder="Ex : intolérance, préférence, conseil du vétérinaire…" autocomplete="off">
         </div>
         <div class="step-nav">
           <button class="btn-back" onclick="prev(12)">Retour</button>
@@ -1601,12 +1595,36 @@ function _confirmPoidsAlert() {
   next(4);
 }
 
+// ── ÂGE EN MOIS ─────────────────────────────────────────────
+function showAgeMois(tranche) {
+  const wrap = document.getElementById('q3-mois-wrap');
+  const input = document.getElementById('q3-mois');
+  const show = tranche === 'moins de 6 mois' || tranche === '6 mois à 1 an' || tranche === '1 à 3 ans';
+  if (wrap) wrap.classList.toggle('visible', show);
+  if (!show && input) input.value = '';
+}
+
 // ── SEXE SOUS-QUESTION ───────────────────────────────────────
 function showSexeSub(sexe) {
   const sub = document.getElementById('q5sub');
   const label = document.getElementById('q5subLabel');
   sub.classList.add('visible');
   label.textContent = sexe === 'femelle' ? 'Est-elle stérilisée ?' : 'Est-il castré ?';
+  if (sexe !== 'femelle') showGestationSub(false);
+}
+
+// ── GESTATION SOUS-QUESTION ──────────────────────────────────
+function showGestationSub(show) {
+  const wrap = document.getElementById('q5c-wrap');
+  if (!wrap) return;
+  const isFemelle = answers.q5 === 'femelle';
+  if (show && isFemelle) {
+    wrap.classList.add('visible');
+  } else {
+    wrap.classList.remove('visible');
+    document.querySelectorAll('#q5c .opt').forEach(function(o) { o.classList.remove('selected'); });
+    delete answers.q5c;
+  }
 }
 
 // ── MALADIE SOUS-QUESTION ────────────────────────────────────
@@ -1757,6 +1775,9 @@ function validate(step) {
     if (!val || val.length === 0) { showErr(step,'Sélectionne au moins une option.'); return false; }
   }
   if (step === 5 && !answers.q5) { showErr(step,'Indique si c\'est un garçon ou une fille.'); return false; }
+  if (step === 5 && answers.q5 === 'femelle' && answers.q5b === 'non' && !answers.q5c) {
+    showErr(step, 'Indique si elle est gestante ou allaitante.'); return false;
+  }
   if (step === 22) {
     const email = document.getElementById('q21')?.value.trim();
     if (!email || !email.includes('@') || !email.includes('.')) {
@@ -1844,9 +1865,8 @@ async function submitQuiz() {
     sexeComplet = castre === 'oui' ? 'femelle stérilisée' : castre === 'non' ? 'femelle entière' : 'femelle';
   }
 
-  const maladies = answers.q8 === 'oui' ? (answers.q8maladies || []) : [];
-  const maladiesAutre = document.getElementById('q8maladies-autre')?.value.trim() || '';
-  if (maladiesAutre) maladies.push(maladiesAutre);
+  const maladiesTexte = answers.q8 === 'oui' ? (document.getElementById('q8maladies-texte')?.value.trim() || '') : '';
+  const maladies = maladiesTexte ? [maladiesTexte] : [];
   const traitement = answers.q9 === 'oui' ? (document.getElementById('q9traitement')?.value.trim() || '') : '';
   const intolerances = (answers.q12 || []).filter(v => v !== 'aucune');
   const intolerancesAutre = document.getElementById('q12-autre')?.value.trim() || '';
@@ -1857,8 +1877,10 @@ async function submitQuiz() {
     race:          answers.q2 || '',
     race2:         answers.q2b || '',
     age:           answers.q3 || '',
+    age_mois:      parseInt(document.getElementById('q3-mois')?.value) || null,
     poids:         parseFloat(document.getElementById('q4')?.value) || null,
     sexe:          sexeComplet,
+    gestation:     answers.q5c || null,
     activite:      answers.activite || '',
     alimentation:  answers.q7 || [],
     alimentationAutre: document.getElementById('q7-autre')?.value.trim() || '',
@@ -1869,6 +1891,7 @@ async function submitQuiz() {
     reactionStatut: answers.q11statut || '',
     intolerances:  intolerances,
     intolerancesAutre: intolerancesAutre,
+    raison_exclusion: document.getElementById('q12raison')?.value.trim() || null,
     comportement:  answers.q13 || [],
     modeAlimentaire: answers.q14 || '',
     budget:        answers.budget || '',
@@ -1986,9 +2009,8 @@ async function submitQuizAjout() {
   } else if (sexeBase === 'femelle') {
     sexeComplet = castre === 'oui' ? 'femelle stérilisée' : castre === 'non' ? 'femelle entière' : 'femelle';
   }
-  const maladies = answers.q8 === 'oui' ? (answers.q8maladies || []) : [];
-  const maladiesAutre = document.getElementById('q8maladies-autre')?.value.trim() || '';
-  if (maladiesAutre) maladies.push(maladiesAutre);
+  const maladiesTexte = answers.q8 === 'oui' ? (document.getElementById('q8maladies-texte')?.value.trim() || '') : '';
+  const maladies = maladiesTexte ? [maladiesTexte] : [];
   const traitement = answers.q9 === 'oui' ? (document.getElementById('q9traitement')?.value.trim() || '') : '';
   const intolerances = (answers.q12 || []).filter(v => v !== 'aucune');
   const intolerancesAutre = document.getElementById('q12-autre')?.value.trim() || '';
@@ -2001,8 +2023,10 @@ async function submitQuizAjout() {
     race: answers.q2 || '',
     race2: answers.q2b || '',
     age: answers.q3 || '',
+    age_mois: parseInt(document.getElementById('q3-mois')?.value) || null,
     poids: parseFloat(document.getElementById('q4')?.value) || null,
     sexe: sexeComplet,
+    gestation: answers.q5c || null,
     activite: answers.activite || '',
     alimentation: answers.q7 || [],
     alimentationAutre: document.getElementById('q7-autre')?.value.trim() || '',
@@ -2013,6 +2037,7 @@ async function submitQuizAjout() {
     reactionStatut: answers.q11statut || '',
     intolerances: intolerances,
     intolerancesAutre: intolerancesAutre,
+    raison_exclusion: document.getElementById('q12raison')?.value.trim() || null,
     comportement: answers.q13 || [],
     modeAlimentaire: answers.q14 || '',
     budget: answers.budget || '',

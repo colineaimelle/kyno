@@ -6,6 +6,7 @@ const { waitUntil } = require('@vercel/functions');
 const { besoinKcalJour } = require('./_lib/energie');
 const { reglesPourChien } = require('./_lib/regles');
 const { resolveRaces, factsRace, chercherRace, normaliserRace: normaliserRaceRef } = require('./_lib/races');
+const { computeStatutChien, computeDateReprise } = require('./_lib/statutChien');
 const { MODELE_CLAUDE } = require('./_lib/modele');
 const { genererJeton } = require('./_lib/connexion-jeton');
 const { sanitizeRapportHtml, stripEmojis, filtrerVocabInterdit } = require('./_lib/sanitize-rapport');
@@ -304,21 +305,26 @@ async function saveChienToSupabase(email, data, ordre, rapportHtml, racesReconnu
   const comportementArr   = Array.isArray(data.comportement)
     ? data.comportement.filter(v => v && v !== 'aucun')
     : [];
-  const maladies          = Array.isArray(data.maladiesDiagnostiquees) ? data.maladiesDiagnostiquees : [];
+  const maladies          = (Array.isArray(data.maladiesDiagnostiquees) ? data.maladiesDiagnostiquees : []).filter(m => m && String(m).trim());
   const objectifs         = mergeAutre(data.objectif, data.objectifAutre);
   const alimentation      = mergeAutre(data.alimentation, data.alimentationAutre);
   const traitements       = data.traitements && data.traitements.trim() ? data.traitements.trim() : null;
   const comportementTexte = comportementArr.length > 0 ? comportementArr.join(', ') : null;
 
+  const statut = computeStatutChien(data, maladies, traitements);
   const body = {
     user_email:            email,
     prenom_chien:          data.prenom || null,
     race:                  data.race || null,
     poids:                 data.poids ? parseFloat(data.poids) : null,
     age:                   data.age || null,
+    age_mois:              data.age_mois ? parseInt(data.age_mois, 10) : null,
     sexe:                  data.sexe || null,
     activite:              data.activite || null,
     allergies:             intolerances,
+    aliments_exclus:       intolerances,
+    raison_exclusion:      data.raison_exclusion || null,
+    gestation:             data.gestation || null,
     sensibilites:          sensibilites,
     comportement:          comportementTexte,
     maladies,
@@ -328,6 +334,8 @@ async function saveChienToSupabase(email, data, ordre, rapportHtml, racesReconnu
     mode_alimentaire:      data.modeAlimentaire || null,
     alimentation_actuelle: alimentation,
     objectifs:             JSON.stringify(objectifs),
+    statut_chien:          statut,
+    date_reprise:          computeDateReprise(data, statut),
     ordre,
     actif:                 true,
     rapport_html:          rapportHtml || null,
@@ -527,7 +535,7 @@ Lien entre ${comportement.length > 0 ? comportement.join(', ') : 'le comportemen
 Cite uniquement les compléments de la liste COMPLÉMENTS AUTORISÉS fournie ci-dessus. Si la liste est vide, dis clairement que ce profil n'en nécessite aucun. Pas de dose chiffrée dans ce rapport. Pour le CMV (Vit'i5) si indiqué : écris exactement "Kyno indique dans chaque menu la quantité de Vit'i5 adaptée à sa ration, selon la notice du fabricant." — ne donne pas de grammes ni de ml ici.
 
 **## 10. Aliments interdits**
-Liste claire des aliments à bannir absolument. Rappel des intolérances et allergies propres à ${nom}.
+Liste claire des aliments à bannir absolument. Rappel des aliments à exclure propres à ${nom}.
 
 **## 11. Ce que tu pourras observer**
 ⚠️ FORMULATION PRUDENTE OBLIGATOIRE : utilise "souvent", "chez beaucoup de chiens", "peut aider à", "on observe fréquemment". N'écris JAMAIS "effets documentés", JAMAIS de promesse ou garantie. Ce sont des observations fréquentes, pas des certitudes.
