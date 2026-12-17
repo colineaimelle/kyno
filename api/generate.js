@@ -8,7 +8,7 @@ const { reglesPourChien } = require('./_lib/regles');
 const { resolveRaces, factsRace, chercherRace, normaliserRace: normaliserRaceRef } = require('./_lib/races');
 const { MODELE_CLAUDE } = require('./_lib/modele');
 const { genererJeton } = require('./_lib/connexion-jeton');
-const { sanitizeRapportHtml, stripEmojis } = require('./_lib/sanitize-rapport');
+const { sanitizeRapportHtml, stripEmojis, filtrerVocabInterdit } = require('./_lib/sanitize-rapport');
 const { choisirComplements, filtrerComplementsRetires, complementsPromptSection } = require('./_lib/complements');
 
 // ── TOOL — rapport nutritionnel (outil forcé) ───────────────
@@ -428,7 +428,8 @@ function buildRapportPrompt(data, saison, pm, besoin, racesReconnues) {
   // D.6 : pas d'allégations vagues (magnésium/vitamines B/DHA pour équilibre nerveux/cognitif)
   // D.7 : prédispositions de race uniquement depuis le référentiel et regles.js
   return `Tu es Kyno, expert en nutrition canine individualisée basé sur les références NRC 2006 et FEDIAF 2023. Ton ton est chaleureux, expert et direct. Tu tutoies le propriétaire et parles du chien par son prénom "${nom}". Tu ne donnes JAMAIS de quantités en grammes dans ce rapport — uniquement dans le menu séparé.
-N'utilise jamais le mot « naturopathie ». Pour les bénéfices : « soutenir », « favoriser », « accompagner » — jamais « soigner », « guérir », « prévenir la maladie ». Si un symptôme dure (selles anormales > 48 h, vomissements répétés) : renvoie vers le vétérinaire. Pour les démangeaisons : ne pas alarmer ; si elles persistent après quelques semaines malgré les ajustements alimentaires, conseiller de consulter.
+N'utilise jamais le mot « naturopathie ». Pour les bénéfices : « soutenir », « favoriser », « accompagner » — jamais « soigner », « guérir », « soulager », « prévenir la maladie », « anti-inflammatoire ». Si un symptôme dure (selles anormales > 48 h, vomissements répétés) : renvoie vers le vétérinaire. Pour les démangeaisons : ne pas alarmer ; si elles persistent après quelques semaines malgré les ajustements alimentaires, conseiller de consulter.
+Toujours « aliment complémentaire » (jamais « complément alimentaire »).
 N'utilise JAMAIS l'écriture inclusive du type « attentif(ve) » ni aucun accord genré pour désigner le propriétaire. Emploie des tournures neutres : « ${nom} a de la chance de t'avoir à ses côtés », « Observe ses mouvements… », « on te préviendra par email ». Jamais « attentif », « attentive », « reste attentif », « sois attentif », « impliqué », « impliquée », « prévenu », « prévenue », « sûr de toi », « sûre de toi ». Ne commence JAMAIS une phrase adressée au propriétaire par le prénom du chien (ex : « ${nom}, tu as là… ») — cela crée une confusion entre l'animal et son maître.
 Pour la race, utilise TOUJOURS la dénomination au masculin : « Berger des Pyrénées femelle » et non « Bergère des Pyrénées ».
 N'utilise AUCUN emoji dans le rapport ni dans l'encadré En bref.
@@ -488,7 +489,7 @@ Pour les oméga-3 : recommande UNIQUEMENT l'huile de poisson ou l'huile de micro
 
 ## ALIMENTS INTERDITS
 Raisin, oignon/ail/poireau, chocolat, xylitol, os cuits (risque d'éclats et de perforation digestive), avocat, macadamia.
-⚠️ Ne jamais conseiller ni mentionner les os crus — ils sont hors scope de ce rapport.${intolerances.length > 0 ? `\nIntolérances à éviter absolument : ${intolerances.join(', ')}.` : ''}${traitements !== 'aucun' ? `\nTraitements en cours (${traitements}) : vérifie les interactions possibles avec l'alimentation.` : ''}${maladies.length > 0 ? `\nMaladies diagnostiquées (${maladies.join(', ')}) : adapter le plan en conséquence et consulter le vétérinaire.` : ''}
+⚠️ Ne jamais conseiller ni mentionner les os crus — ils sont hors scope de ce rapport.${intolerances.length > 0 ? `\nIntolérances à éviter absolument : ${intolerances.join(', ')}.` : ''}${traitements !== 'aucun' ? `\nTraitements en cours (${traitements}) : ne modifie aucune recommandation alimentaire en raison de ce traitement. Toutes les recommandations sont celles d'un chien d'entretien standard. Renvoie au vétérinaire pour tout ajustement lié à un traitement médical.` : ''}${maladies.length > 0 ? `\nMaladies diagnostiquées (${maladies.join(', ')}) : ne modifie aucun calcul ni aucune recommandation alimentaire en raison de cette maladie. Toutes les recommandations sont celles d'un chien d'entretien standard. Renvoie au vétérinaire.` : ''}
 
 ## FORMAT DU RAPPORT (900-1200 mots, titres ## en français)
 
@@ -634,11 +635,11 @@ async function generateAndSend(data, baseUrl) {
 
   const systemPrompt = buildRapportPrompt(data, saison, pm, besoin, racesReconnues);
   let toolInput = await appellerRapportIA(systemPrompt);
-  let rapportMarkdown = filtrerComplementsRetires(neutraliserGenre(stripEmojis(toolInput.rapport_markdown || ''), data.prenom));
+  let rapportMarkdown = filtrerVocabInterdit(filtrerComplementsRetires(neutraliserGenre(stripEmojis(toolInput.rapport_markdown || ''), data.prenom)));
   if (detecterSectionsVides(rapportMarkdown)) {
     console.warn('[generate] sections vides détectées (ajoutChien) — régénération');
     const toolInput2 = await appellerRapportIA(systemPrompt);
-    const md2 = filtrerComplementsRetires(neutraliserGenre(stripEmojis(toolInput2.rapport_markdown || ''), data.prenom));
+    const md2 = filtrerVocabInterdit(filtrerComplementsRetires(neutraliserGenre(stripEmojis(toolInput2.rapport_markdown || ''), data.prenom)));
     if (!detecterSectionsVides(md2)) { toolInput = toolInput2; rapportMarkdown = md2; }
   }
   const enBref = Array.isArray(toolInput.en_bref)
@@ -682,11 +683,11 @@ async function generateRapportAndSend(data, ordre, baseUrl) {
 
   const systemPrompt = buildRapportPrompt(data, saison, pm, besoin, racesReconnues);
   let toolInput = await appellerRapportIA(systemPrompt);
-  let rapportMarkdown = filtrerComplementsRetires(neutraliserGenre(stripEmojis(toolInput.rapport_markdown || ''), data.prenom));
+  let rapportMarkdown = filtrerVocabInterdit(filtrerComplementsRetires(neutraliserGenre(stripEmojis(toolInput.rapport_markdown || ''), data.prenom)));
   if (detecterSectionsVides(rapportMarkdown)) {
     console.warn('[generate] sections vides détectées (quiz) — régénération');
     const toolInput2 = await appellerRapportIA(systemPrompt);
-    const md2 = filtrerComplementsRetires(neutraliserGenre(stripEmojis(toolInput2.rapport_markdown || ''), data.prenom));
+    const md2 = filtrerVocabInterdit(filtrerComplementsRetires(neutraliserGenre(stripEmojis(toolInput2.rapport_markdown || ''), data.prenom)));
     if (!detecterSectionsVides(md2)) { toolInput = toolInput2; rapportMarkdown = md2; }
   }
   const enBref = Array.isArray(toolInput.en_bref)

@@ -101,8 +101,56 @@ console.log('\n8. Cas limites');
   assert(sanitizeRapportHtml('<p>OK</p>') === '<p>OK</p>', 'HTML propre inchangé');
 }
 
-// 9. Suppression emojis — stripEmojis
-console.log('\n9. Suppression emojis (stripEmojis)');
+// 9. filtrerVocabInterdit — vocabulaire médical interdit
+console.log('\n9. filtrerVocabInterdit');
+{
+  const { filtrerVocabInterdit } = require('../api/_lib/sanitize-rapport');
+
+  // Mots interdits → phrase retirée
+  assert(!filtrerVocabInterdit('Une approche de naturopathie canine.').includes('naturopathie'),
+    'naturopathie retiré');
+  assert(!filtrerVocabInterdit('Cette alimentation peut guérir son arthrose.').includes('guérir'),
+    'guérir retiré');
+  assert(!filtrerVocabInterdit('Ce régime peut soigner la dermatose.').includes('soigner'),
+    'soigner retiré');
+  assert(!filtrerVocabInterdit('Les oméga-3 soulagent les douleurs articulaires.').includes('soulager'),
+    'soulager retiré');
+  assert(!filtrerVocabInterdit('Idéal pour un chien hypoallergénique.').includes('hypoallergénique'),
+    'hypoallergénique retiré');
+  assert(!filtrerVocabInterdit('Un anti-inflammatoire naturel efficace.').includes('anti-inflammatoire'),
+    'anti-inflammatoire retiré');
+  assert(!filtrerVocabInterdit('Ce régime rénal est adapté.').includes('régime rénal'),
+    'régime rénal retiré');
+  assert(!filtrerVocabInterdit('Cette ration est parfaitement équilibrée.').includes('équilibrée'),
+    'parfaitement équilibré retiré');
+  assert(!filtrerVocabInterdit("L'alimentation peut prévenir la maladie rénale.").includes('prévenir la maladie'),
+    'prévenir la maladie retiré');
+
+  // Négations conservées (aucun / aucune)
+  assert(filtrerVocabInterdit('Ne jamais prétendre guérir une maladie.').includes('guérir'),
+    'guérir conservé dans une négation');
+  assert(filtrerVocabInterdit("Cette ration n'a aucune capacité à guérir.").includes('guérir'),
+    'guérir conservé avec "aucune" (féminin)');
+
+  // Remplacement "complément alimentaire" → "aliment complémentaire"
+  const r1 = filtrerVocabInterdit('Ajouter un complément alimentaire adapté.');
+  assert(r1.includes('aliment complémentaire') && !r1.includes('complément alimentaire'),
+    'complément alimentaire → aliment complémentaire');
+  const r2 = filtrerVocabInterdit('Les compléments alimentaires sont utiles.');
+  assert(r2.includes('aliments complémentaires') && !r2.includes('compléments alimentaires'),
+    'compléments alimentaires → aliments complémentaires');
+
+  // Texte sans mot interdit → inchangé
+  const propre = 'Cette alimentation soutient sa vitalité.';
+  assert(filtrerVocabInterdit(propre) === propre, 'texte propre inchangé');
+
+  // Null / vide
+  assert(filtrerVocabInterdit(null) === null, 'null → null');
+  assert(filtrerVocabInterdit('') === '', 'chaîne vide → chaîne vide');
+}
+
+// 10. Suppression emojis — stripEmojis
+console.log('\n10. Suppression emojis (stripEmojis)');
 {
   assert(stripEmojis('Bonjour 🐶') === 'Bonjour ', 'emoji chien supprimé');
   assert(stripEmojis('✅ Point clé') === ' Point clé', 'emoji case cochée supprimé');

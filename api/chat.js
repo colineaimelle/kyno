@@ -6,6 +6,7 @@
 const { getSaison, buildEmailMenuHtml }  = require('./_lib/menuGen');
 const { reglesPourChien }              = require('./_lib/regles');
 const { choisirComplements, complementsPromptSection } = require('./_lib/complements');
+const { filtrerVocabInterdit }         = require('./_lib/sanitize-rapport');
 const { genererMenuFoyer }               = require('./_lib/genererMenuChien');
 const { MODELE_CLAUDE }                  = require('./_lib/modele');
 const { enregistrerMenuChien }           = require('./_lib/enregistrerMenuChien');
@@ -178,7 +179,7 @@ ${consignesChat || '(aucun ajustement spécifique)'}
 
 CONSEILS ACTIFS AU PROPRIÉTAIRE :
 ${conseilsChat || '(aucun conseil spécifique)'}
-Ces règles doivent guider tes recommandations alimentaires et toute génération de menu pour ${nom}. Ne jamais utiliser le mot « naturopathie ». Pour les bénéfices : « soutenir », « favoriser », « accompagner » — jamais « soigner » ni « guérir ».
+Ces règles doivent guider tes recommandations alimentaires et toute génération de menu pour ${nom}. Ne jamais utiliser le mot « naturopathie ». Pour les bénéfices : « soutenir », « favoriser », « accompagner » — jamais « soigner », « guérir », « soulager », « anti-inflammatoire ». Toujours « aliment complémentaire » (jamais « complément alimentaire »). Ne fais aucune recommandation alimentaire liée à une maladie ou un traitement médical ; renvoie au vétérinaire.
 
 ${complementsSection}
 
@@ -282,7 +283,7 @@ FORMAT DU TEXTE dans le champ "reply" : pas d'emoji, pas de tiret cadratin, pas 
     }
     const parsed = toolContent.input;
 
-    const reply          = parsed.reply || '';
+    const reply          = filtrerVocabInterdit(parsed.reply || '');
     const updates        = parsed.updates || {};
     const genererMenu    = parsed.generer_menu === true;
     const newObservations = Array.isArray(parsed.observations) ? parsed.observations : [];

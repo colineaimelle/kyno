@@ -256,7 +256,18 @@ function verifierMenu(mc, chien, ciblesKcal, mois) {
   }
 
   // ── 17. Vocabulaire interdit dans les textes générés ─────────────────────────
-  const VOCAB_INTERDIT = ['naturopathie', 'soigner', 'guerir', 'guerison'];
+  const VOCAB_INTERDIT = [
+    'naturopathie',
+    'soigner', 'soulager',
+    'guerir', 'guerison',
+    'prevenir la maladie', 'prevenir sa maladie', 'prevenir son',
+    'prevention de la maladie', 'prevention des maladies',
+    'hypoallergenique',
+    'anti-inflammatoire',
+    'regime renal',
+    'parfaitement equilibre',
+    'complement alimentaire', 'complements alimentaires',
+  ];
   const textesLibres = [
     mc.recette?.titre   || '',
     mc.recette?.note    || '',

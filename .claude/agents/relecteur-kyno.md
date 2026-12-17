@@ -54,6 +54,20 @@ Commandes autorisées (lecture et vérification uniquement) : `git diff`, `git l
 - Fourchettes de poids présentées comme « indicatives », jamais comme « standard officiel » ; ne jamais conclure à un surpoids sur la seule fourchette de race.
 - Calories : toujours la valeur calculée par le serveur (`besoinKcalJour`), jamais une estimation de l'IA.
 
+### 9. Cadre santé et légal (BRIEF_CADRE_SANTE.md prévaut sur tout)
+
+**Lexique interdit** (partout : site, quiz, rapport, menus, emails, chat, prompts) :
+- Mots interdits : `prévenir`, `prévention`, `traiter`, `traitement` (au sens soin), `guérir`, `soigner`, `soulager`, `régime rénal`, `anti-inflammatoire`, `hypoallergénique`, `adapté à sa maladie`, `adapté à son arthrose`, `adapté à ses hanches`, `parfaitement équilibré`.
+- Mots autorisés à la place : `soutenir`, `contribuer à`, `adapté à son gabarit / son activité / son âge`, `élaboré à partir de références nutritionnelles documentées`.
+- `complément alimentaire` → toujours `aliment complémentaire` dans les textes clients.
+- Vérifier que `verifierMenu.js` (VOCAB_INTERDIT) couvre tous ces termes, pas seulement soigner/guérir/naturopathie.
+
+**Règle absolue — profils non-adultes-sains :**
+- **Aucun menu** pour un chiot, une chienne gestante ou allaitante, un chien avec maladie diagnostiquée ou traitement en cours. Ces profils doivent déclencher une pause codée (pas seulement un prompt), avec message bienveillant et renvoi vétérinaire.
+- **Aucun complément adapté à une maladie, un chiot, une gestation ou un allaitement** — ni dans le rapport, ni dans le chat, ni dans les menus, même formulé autrement.
+- Prédispositions de race : uniquement liées au gabarit et à l'activité, **jamais** à la maladie que la race pourrait développer.
+- Allergies/intolérances : exclure l'aliment et ses dérivés ; **ne plus proposer d'aliments proches ni de message de réaction croisée** ; message général uniquement : « En cas de doute sur la tolérance d'un aliment, demande l'avis de ton vétérinaire. »
+
 ### 7. Tests
 - Chaque correction ou fonctionnalité a au moins un test qui aurait échoué avant la modification. Signale les fonctions critiques non exportées (donc non testables).
 

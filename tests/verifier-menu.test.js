@@ -434,6 +434,47 @@ test('Labrador sans traitement + curcuma (accepté côté plante)', () => {
     `Plante refusée à tort sans traitement: ${raisons.join('; ')}`);
 });
 
+// ── Vocabulaire interdit étendu (étape 1) ───────────────────────────────────
+console.log('\n── Vocabulaire interdit étendu ──');
+
+const chienVoc2  = { id: 'voc2', race: 'labrador', poids: 25, allergies: [] };
+const ciblesVoc2 = { voc2: 1100 };
+
+function buildMcVoc(texte) {
+  return {
+    chien_id: 'voc2',
+    recette: { titre: '', note: texte, pourquoi: '', ingredients: [] },
+    ingredients_grammes_crus: [],
+    batch_special: '',
+    apports: [],
+  };
+}
+
+test('Menu avec "soulager" dans la note (refusé)', () => {
+  const { ok, raisons } = verifierMenu(buildMcVoc('Peut soulager les douleurs.'), chienVoc2, ciblesVoc2, 7);
+  assert(!ok, 'Attendu ECHEC');
+  assert(raisons.some(r => r.includes('soulager')), `Raison vocab manquante: ${raisons.join('; ')}`);
+});
+
+test('Menu avec "hypoallergénique" dans la note (refusé)', () => {
+  const { ok, raisons } = verifierMenu(buildMcVoc('Recette hypoallergénique.'), chienVoc2, ciblesVoc2, 7);
+  assert(!ok, 'Attendu ECHEC');
+  assert(raisons.some(r => r.includes('hypoallergenique')), `Raison vocab manquante: ${raisons.join('; ')}`);
+});
+
+test('Menu avec "anti-inflammatoire" dans le titre (refusé)', () => {
+  const mc = { ...buildMcVoc(''), recette: { titre: 'Repas anti-inflammatoire', note: '', pourquoi: '', ingredients: [] } };
+  const { ok, raisons } = verifierMenu(mc, chienVoc2, ciblesVoc2, 7);
+  assert(!ok, 'Attendu ECHEC');
+  assert(raisons.some(r => r.includes('anti-inflammatoire')), `Raison vocab manquante: ${raisons.join('; ')}`);
+});
+
+test('Menu avec "complément alimentaire" dans la note (refusé)', () => {
+  const { ok, raisons } = verifierMenu(buildMcVoc('Ajouter un complément alimentaire.'), chienVoc2, ciblesVoc2, 7);
+  assert(!ok, 'Attendu ECHEC');
+  assert(raisons.some(r => r.includes('complement alimentaire')), `Raison vocab manquante: ${raisons.join('; ')}`);
+});
+
 // ── Résultats ────────────────────────────────────────────────────────────────
 console.log(`\n${'─'.repeat(50)}`);
 console.log(`Résultat : ${passed} OK, ${failed} ÉCHEC`);
