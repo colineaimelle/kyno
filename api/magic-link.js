@@ -35,7 +35,7 @@ module.exports = async function handler(req, res) {
 
     // ── Enregistrement du consentement commande (§3) ─────────────────────────
     // action='consent' exempt du garde pré-ouverture (obligation légale)
-    if (action !== 'consent' && isPreouverture(req)) {
+    if (action !== 'consent' && await isPreouverture(req)) {
       return res.status(403).json({ error: 'Ouverture le 4 janvier', redirect: '/bientot.html' });
     }
 

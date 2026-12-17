@@ -19,7 +19,7 @@ module.exports = async function handler(req, res) {
     return res.json({ active: false });
   }
 
-  const adminEmail = adminEmailFromReq(req);
+  const adminEmail = await adminEmailFromReq(req);
   if (adminEmail) {
     return res.json({ active: true, isAdmin: true });
   }

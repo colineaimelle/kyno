@@ -75,7 +75,7 @@ module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'Méthode non autorisée' });
 
-  if (isPreouverture(req)) {
+  if (await isPreouverture(req)) {
     return res.status(403).json({ error: 'Ouverture le 4 janvier', redirect: '/bientot.html' });
   }
 

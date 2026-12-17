@@ -10,7 +10,7 @@ const { MODELE_CLAUDE } = require('./_lib/modele');
 const { genererJeton } = require('./_lib/connexion-jeton');
 const { sanitizeRapportHtml, stripEmojis, filtrerVocabInterdit } = require('./_lib/sanitize-rapport');
 const { choisirComplements, filtrerComplementsRetires, complementsPromptSection } = require('./_lib/complements');
-const { isPreouverture, adminEmailFromReq } = require('./_lib/preouverture');
+const { isPreouverture } = require('./_lib/preouverture');
 
 // ── TOOL — rapport nutritionnel (outil forcé) ───────────────
 const TOOL_RAPPORT = {
@@ -794,7 +794,7 @@ async function handler(req, res) {
 
   // Pour ajoutChien, l'email doit venir du JWT — jamais du corps de la requête.
   if (data.ajoutChien === true) {
-    if (isPreouverture(req)) {
+    if (await isPreouverture(req)) {
       return res.status(403).json({ error: 'Ouverture le 4 janvier', redirect: '/bientot.html' });
     }
     const jwtEmail = getEmailFromJwt(req.headers['authorization']);
@@ -832,7 +832,7 @@ async function handler(req, res) {
     ]);
   }
 
-  const redirectApresQuiz = isPreouverture(req) ? '/bientot.html' : null;
+  const redirectApresQuiz = (await isPreouverture(req)) ? '/bientot.html' : null;
   res.status(200).json({ success: true, prenom: data.prenom, ...(redirectApresQuiz ? { redirect: redirectApresQuiz } : {}) });
 
   waitUntil(
