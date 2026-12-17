@@ -20,7 +20,7 @@ function reqBaseUrl(req) {
   const host  = (req && req.headers && (req.headers['x-forwarded-host'] || req.headers.host)) || '';
   return host ? `${proto}://${host}` : SITE_URL;
 }
-const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'colinemngl@gmail.com';
+const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'bonjour@monkyno.fr';
 
 const SB_URL = process.env.SUPABASE_URL;
 const SB_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -142,9 +142,7 @@ async function genererLienSupabase(email, baseUrl) {
     try {
       const rdDecoded = new URL(actionLink).searchParams.get('redirect_to');
       console.log('[connexion:debug] redirect_to dans action_link Supabase:', rdDecoded || '(absent)');
-    } catch (_) {
-      console.log('[connexion:debug] action_link (début):', String(actionLink).slice(0, 120));
-    }
+    } catch (_) {}
   }
 
   return actionLink;

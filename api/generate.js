@@ -10,6 +10,7 @@ const { MODELE_CLAUDE } = require('./_lib/modele');
 const { genererJeton } = require('./_lib/connexion-jeton');
 const { sanitizeRapportHtml, stripEmojis, filtrerVocabInterdit } = require('./_lib/sanitize-rapport');
 const { choisirComplements, filtrerComplementsRetires, complementsPromptSection } = require('./_lib/complements');
+const { isPreouverture, adminEmailFromReq } = require('./_lib/preouverture');
 
 // ── TOOL — rapport nutritionnel (outil forcé) ───────────────
 const TOOL_RAPPORT = {
@@ -45,7 +46,7 @@ const SITE_URL = process.env.SITE_URL
   || (process.env.VERCEL_BRANCH_URL ? 'https://' + process.env.VERCEL_BRANCH_URL : null)
   || (process.env.VERCEL_URL ? 'https://' + process.env.VERCEL_URL : 'https://monkyno.fr');
 const EMAIL_ASSETS_URL = process.env.EMAIL_ASSETS_URL || 'https://monkyno.fr';
-const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'colinemngl@gmail.com';
+const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'bonjour@monkyno.fr';
 
 function reqBaseUrl(req) {
   const proto = ((req && req.headers && req.headers['x-forwarded-proto']) || 'https').split(',')[0].trim();
@@ -729,6 +730,47 @@ async function sendAlertEmail(prenom, race) {
   }
 }
 
+// ── RATE LIMITING ──────────────────────────────────────────
+async function verifierRateLimit(email, ip) {
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_KEY) return { ok: true };
+  const sbHeaders = {
+    'apikey': process.env.SUPABASE_SERVICE_KEY,
+    'Authorization': `Bearer ${process.env.SUPABASE_SERVICE_KEY}`,
+  };
+  const maintenant = new Date();
+  const ilYaUneHeure = new Date(maintenant - 60 * 60 * 1000).toISOString();
+  const ilYaUnJour   = new Date(maintenant - 24 * 60 * 60 * 1000).toISOString();
+  try {
+    const [resIp, resEmail] = await Promise.all([
+      ip ? fetch(
+        `${process.env.SUPABASE_URL}/rest/v1/rate_limit_logs?ip=eq.${encodeURIComponent(ip)}&action=eq.generate&created_at=gt.${encodeURIComponent(ilYaUneHeure)}&select=id`,
+        { headers: sbHeaders }
+      ) : Promise.resolve(null),
+      email ? fetch(
+        `${process.env.SUPABASE_URL}/rest/v1/rate_limit_logs?email=eq.${encodeURIComponent(email)}&action=eq.generate&created_at=gt.${encodeURIComponent(ilYaUnJour)}&select=id`,
+        { headers: sbHeaders }
+      ) : Promise.resolve(null),
+    ]);
+    if (ip && resIp) {
+      const dataIp = resIp.ok ? await resIp.json().catch(() => []) : [];
+      if (Array.isArray(dataIp) && dataIp.length >= 5) return { ok: false, raison: 'ip' };
+    }
+    if (email && resEmail) {
+      const dataEmail = resEmail.ok ? await resEmail.json().catch(() => []) : [];
+      if (Array.isArray(dataEmail) && dataEmail.length >= 3) return { ok: false, raison: 'email' };
+    }
+    await fetch(`${process.env.SUPABASE_URL}/rest/v1/rate_limit_logs`, {
+      method: 'POST',
+      headers: { ...sbHeaders, 'Content-Type': 'application/json', 'Prefer': 'return=minimal' },
+      body: JSON.stringify({ email: email || null, ip: ip || null, action: 'generate' }),
+    });
+    return { ok: true };
+  } catch (e) {
+    console.warn('[generate] rate limit check:', e.message);
+    return { ok: true };
+  }
+}
+
 // ── HANDLER PRINCIPAL ──────────────────────────────────────
 async function handler(req, res) {
 
@@ -752,6 +794,9 @@ async function handler(req, res) {
 
   // Pour ajoutChien, l'email doit venir du JWT — jamais du corps de la requête.
   if (data.ajoutChien === true) {
+    if (isPreouverture(req)) {
+      return res.status(403).json({ error: 'Ouverture le 4 janvier', redirect: '/bientot.html' });
+    }
     const jwtEmail = getEmailFromJwt(req.headers['authorization']);
     if (!jwtEmail) return res.status(401).json({ error: 'Authentification requise pour ajouter un chien' });
     data.email = jwtEmail;
@@ -767,6 +812,17 @@ async function handler(req, res) {
   }
 
   // Flux quiz principal : sauvegarder user+chien AVANT de répondre, générer en arrière-plan
+
+  // Limitation des abus (IP : 5/h, email : 3/j)
+  const ipBrute = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || null;
+  const rl = await verifierRateLimit(data.email || null, ipBrute);
+  if (!rl.ok) {
+    const msg = rl.raison === 'email'
+      ? 'Limite atteinte : 3 rapports maximum par jour pour cette adresse email.'
+      : 'Limite atteinte : 5 rapports maximum par heure depuis cette adresse IP.';
+    return res.status(429).json({ error: msg, rate_limited: true });
+  }
+
   const statut = data.plan === 'beta' ? 'beta' : 'waitlist';
   const ordre = data.email ? await getNextOrdreForEmail(data.email) : 1;
   if (data.email) {
@@ -776,7 +832,8 @@ async function handler(req, res) {
     ]);
   }
 
-  res.status(200).json({ success: true, prenom: data.prenom });
+  const redirectApresQuiz = isPreouverture(req) ? '/bientot.html' : null;
+  res.status(200).json({ success: true, prenom: data.prenom, ...(redirectApresQuiz ? { redirect: redirectApresQuiz } : {}) });
 
   waitUntil(
     generateRapportAndSend(data, ordre, baseUrl).catch(async (error) => {
@@ -884,13 +941,10 @@ function buildEmailHtml(prenom, htmlContent, accessUrl, data = {}, enBref = []) 
         <div style="font-size:15px;line-height:1.6;color:#451A36;font-family:Arial,Helvetica,sans-serif;">
           ${htmlContent}
         </div>
-        <table cellpadding="0" cellspacing="0" border="0" style="margin:24px 0 20px;">
-          <tr>
-            <td bgcolor="#E5432F" style="border-radius:999px;border:3px solid #451A36;">
-              <a href="${accessUrl}" style="display:inline-block;padding:14px 26px;color:#FFF4E0;font-family:Arial,Helvetica,sans-serif;font-size:17px;font-weight:700;text-decoration:none;white-space:nowrap;">Acc&eacute;der &agrave; mon espace Kyno</a>
-            </td>
-          </tr>
-        </table>
+        ${process.env.MODE_PREOUVERTURE === '1'
+          ? `<p style="font-size:15px;line-height:1.6;color:#451A36;font-family:Arial,Helvetica,sans-serif;margin:24px 0 20px;">Rendez-vous le 4&nbsp;janvier&nbsp;: on te pr&eacute;vient d&egrave;s l&apos;ouverture des places fondateurs.</p>`
+          : `<table cellpadding="0" cellspacing="0" border="0" style="margin:24px 0 20px;"><tr><td bgcolor="#E5432F" style="border-radius:999px;border:3px solid #451A36;"><a href="${accessUrl}" style="display:inline-block;padding:14px 26px;color:#FFF4E0;font-family:Arial,Helvetica,sans-serif;font-size:17px;font-weight:700;text-decoration:none;white-space:nowrap;">Acc&eacute;der &agrave; mon espace Kyno</a></td></tr></table>`
+        }
         <table width="100%" cellpadding="0" cellspacing="0" border="0">
           <tr>
             <td style="background:#FCEBC4;border:2px solid #451A36;border-radius:14px;padding:12px 14px;font-size:13px;line-height:1.5;color:#451A36;font-family:Arial,Helvetica,sans-serif;">

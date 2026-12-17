@@ -14,6 +14,8 @@ const { verifierMenu }       = require('./_lib/verifierMenu');
 const { besoinKcalJour }     = require('./_lib/energie');
 const { enregistrerMenuChien } = require('./_lib/enregistrerMenuChien');
 
+const { isPreouverture } = require('./_lib/preouverture');
+
 function getEmailFromJwt(authHeader) {
   if (!authHeader?.startsWith('Bearer ')) return null;
   const token = authHeader.slice(7);
@@ -117,6 +119,10 @@ module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'Méthode non autorisée' });
+
+  if (isPreouverture(req)) {
+    return res.status(403).json({ error: 'Ouverture le 4 janvier', redirect: '/bientot.html' });
+  }
 
   // ── 1. Authentification JWT ───────────────────────────────────────────────
   const email = getEmailFromJwt(req.headers['authorization']);

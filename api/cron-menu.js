@@ -10,7 +10,7 @@ const SITE_URL = process.env.SITE_URL
   || (process.env.VERCEL_BRANCH_URL ? 'https://' + process.env.VERCEL_BRANCH_URL : null)
   || (process.env.VERCEL_URL ? 'https://' + process.env.VERCEL_URL : 'https://monkyno.fr');
 const EMAIL_ASSETS_URL = process.env.EMAIL_ASSETS_URL || 'https://monkyno.fr';
-const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'colinemngl@gmail.com';
+const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'bonjour@monkyno.fr';
 function capitalize(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
 const { detecterTermeNonNie } = require('./_lib/allergenes');
 

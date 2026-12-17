@@ -7,6 +7,10 @@
       "maxDuration": 120
     }
   },
+  "redirects": [
+    { "source": "/bilan", "destination": "/quiz.html", "permanent": true },
+    { "source": "/bilan/", "destination": "/quiz.html", "permanent": true }
+  ],
   "crons": [
     {
       "path": "/api/cron-rapport-orphelins",

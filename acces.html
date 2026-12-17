@@ -2,6 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
+<script>(function(){document.documentElement.style.visibility='hidden';var t='';try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&k.indexOf('sb-')===0&&k.indexOf('-auth-token')>-1){try{t=JSON.parse(localStorage.getItem(k)).access_token||'';}catch(e){}break;}}}catch(e){}fetch('/api/preouverture',{method:'POST',headers:t?{'Authorization':'Bearer '+t}:{}}).then(function(r){return r.json();}).then(function(d){if(d.redirect){window.location.replace(d.redirect);}else{document.documentElement.style.visibility='';}}).catch(function(){document.documentElement.style.visibility='';});setTimeout(function(){document.documentElement.style.visibility='';},3000);})();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Kyno : Accède à ton espace</title>
 <link rel="icon" href="kyno-favicon.svg" type="image/svg+xml">

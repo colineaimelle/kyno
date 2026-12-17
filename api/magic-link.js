@@ -14,7 +14,8 @@ function reqBaseUrl(req) {
   return host ? `${proto}://${host}` : SITE_URL;
 }
 const EMAIL_ASSETS_URL = process.env.EMAIL_ASSETS_URL || 'https://monkyno.fr';
-const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'colinemngl@gmail.com';
+const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'bonjour@monkyno.fr';
+const { isPreouverture } = require('./_lib/preouverture');
 function capitalize(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
 const ALERT_EMAIL   = process.env.ALERT_EMAIL   || CONTACT_EMAIL;
 const { genererMenuFoyer }   = require('./_lib/genererMenuChien');
@@ -33,6 +34,11 @@ module.exports = async function handler(req, res) {
     const { action, email, redirectTo } = req.body || {};
 
     // ── Enregistrement du consentement commande (§3) ─────────────────────────
+    // action='consent' exempt du garde pré-ouverture (obligation légale)
+    if (action !== 'consent' && isPreouverture(req)) {
+      return res.status(403).json({ error: 'Ouverture le 4 janvier', redirect: '/bientot.html' });
+    }
+
     if (action === 'consent') {
       const { cgv_version, case_cgv, case_retractation, case_newsletter, page } = req.body;
       if (!cgv_version) return res.status(400).json({ error: 'Données manquantes' });

@@ -4,11 +4,15 @@
 // Déclenché par Vercel Cron (vercel.json). Requiert CRON_SECRET sur Vercel.
 // La table chien doit avoir une colonne created_at (DEFAULT now() — standard Supabase).
 
-const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'colinemngl@gmail.com';
+const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'bonjour@monkyno.fr';
 
 module.exports = async function handler(req, res) {
   const secret = process.env.CRON_SECRET;
-  if (secret && req.headers['authorization'] !== `Bearer ${secret}`) {
+  if (!secret) {
+    console.error('[cron-orphelins] CRON_SECRET non défini — requête refusée');
+    return res.status(401).json({ error: 'Non autorisé' });
+  }
+  if (req.headers['authorization'] !== `Bearer ${secret}`) {
     return res.status(401).json({ error: 'Non autorisé' });
   }
 

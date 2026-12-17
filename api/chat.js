@@ -13,7 +13,8 @@ const { enregistrerMenuChien }           = require('./_lib/enregistrerMenuChien'
 const { buildChienPatch }              = require('./_lib/chatPatch');
 const { lireObjectifs }                = require('./_lib/objectifs');
 
-const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'colinemngl@gmail.com';
+const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'bonjour@monkyno.fr';
+const { isPreouverture } = require('./_lib/preouverture');
 
 const CHAT_TOOL = {
   name: 'kyno_chat_response',
@@ -73,6 +74,10 @@ module.exports = async function handler(req, res) {
 
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'Méthode non autorisée' });
+
+  if (isPreouverture(req)) {
+    return res.status(403).json({ error: 'Ouverture le 4 janvier', redirect: '/bientot.html' });
+  }
 
   try {
     const { messages, profile, email, chien_id } = req.body;

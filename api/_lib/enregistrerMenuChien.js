@@ -65,7 +65,7 @@ async function _patchChienSupabase(chienId, fields, prefix) {
 }
 
 async function _envoyerCopieMail(mc, chienOriginal) {
-  const to = process.env.ALERT_EMAIL || 'colinemngl@gmail.com';
+  const to = process.env.ALERT_EMAIL || 'bonjour@monkyno.fr';
   const prenom = chienOriginal.prenom_chien || 'Chien';
   const estPremier = !chienOriginal.recette;
   const sujet = estPremier
