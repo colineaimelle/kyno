@@ -16,6 +16,20 @@ module.exports = async function handler(req, res) {
     return res.status(401).json({ error: 'Non autorisé' });
   }
 
+  // Nettoyage RGPD : suppression des adresses IP de rate_limit_logs de plus de 7 jours
+  const septJoursAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  await fetch(
+    `${process.env.SUPABASE_URL}/rest/v1/rate_limit_logs?created_at=lt.${encodeURIComponent(septJoursAgo)}`,
+    {
+      method: 'DELETE',
+      headers: {
+        'apikey': process.env.SUPABASE_SERVICE_KEY,
+        'Authorization': `Bearer ${process.env.SUPABASE_SERVICE_KEY}`,
+      },
+    }
+  ).then(r => { if (!r.ok) console.warn('[cron-orphelins] nettoyage rate_limit_logs HTTP', r.status); })
+   .catch(e => console.warn('[cron-orphelins] nettoyage rate_limit_logs:', e.message));
+
   const tenMinsAgo = new Date(Date.now() - 10 * 60 * 1000).toISOString();
 
   const sbRes = await fetch(
